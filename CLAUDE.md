@@ -358,6 +358,10 @@ per week, not one per meeting), with a part per class meeting
 Wednesday). PDF, `fontsize: 12pt`, raw LaTeX fine. Models:
 `NOTES_Week10_WebPageGuide.Rmd`, `NOTES_Week9_WebPageGuide.Rmd`.
 
+- **No "General" section** (instructor, Nov. 28): open straight into
+  the first meeting's delivery notes. Leave out the overview of the
+  week, data-set and seed lists, package lists, and notation
+  summaries; put a fact in the part where it is used, or leave it out.
 - **Short and bulleted:** delivery tips that follow the page's
   sections, with time budgets summing to ~30-35 min; what to skip if
   behind.
