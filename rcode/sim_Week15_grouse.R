@@ -2,7 +2,7 @@
 #  Writes data/SageGrouseTrend.csv: 30 years of spring male counts for one population.
 
 # Truth: Gompertz state-space model on the log scale -----------------------------------------
-#   x[t] = a + b * x[t-1] + c * w[t] + process noise,   log(count[t]) = x[t] + observation noise
+#   x[t] = a + b * x[t-1] + c * w[t] + process error,   log(count[t]) = x[t] + observation error
 
 truth <- c(a = 0.3 * log(300), b = 0.7, c = 0.15, sigma_p = 0.15, sigma_o = 0.20)
 n_yr <- 30

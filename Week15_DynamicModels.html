@@ -471,7 +471,7 @@ div.tocify {
       <a href="wod/WOD_Week14_Lecture1_Neighbors.pdf">Week 14: Neighbors (take-home)</a>
     </li>
     <li>
-      <a href="wod/WOD_Week15_Lecture1_FilterByHand.pdf">Week 15: Filter by hand (take-home)</a>
+      <a href="wod/WOD_Week15_Lecture1_FilterByHand.pdf">Week 15: Filter by hand (optional take-home)</a>
     </li>
   </ul>
 </li>
@@ -627,13 +627,81 @@ div.tocify {
 
 
 <p><a href="#ai-use">How this page was made</a></p>
-<p>R code from this page is also in the <a href="lecture_notes/CODE_Week15_DynamicModels.R">companion script</a>. Packages: <code>mvtnorm</code>, <code>RTMB</code>, <code>sdmTMB</code>, <code>unmarked</code>. Reading: Bolker Chapter 11 (dynamic models).<a href="#fn1" class="footnoteRef" id="fnref1"><sup>1</sup></a> The data are in <a href="data/SageGrouseTrend.csv">SageGrouseTrend.csv</a> (one population, 30 years), <a href="data/LekCounts.csv">LekCounts.csv</a> (60 leks, 15 years), and <a href="data/PikaPatches.csv">PikaPatches.csv</a> (100 talus patches, 8 years).</p>
+<p>R code from this page is also in the <a href="lecture_notes/CODE_Week15_DynamicModels.R">companion script</a>. Packages: <code>mvtnorm</code>, <code>RTMB</code>, <code>sdmTMB</code>, <code>unmarked</code>. Reading: Bolker Chapter 11 (dynamic models).<a href="#fn1" class="footnoteRef" id="fnref1"><sup>1</sup></a></p>
+<p>The (simulated) data for this week's lectures are in <a href="data/SageGrouseTrend.csv">SageGrouseTrend.csv</a> (one population, 30 years), <a href="data/LekCounts.csv">LekCounts.csv</a> (60 leks, 15 years), and <a href="data/PikaPatches.csv">PikaPatches.csv</a> (100 talus patches, 8 years).</p>
 <div id="state-space" class="section level1">
 <h1>State-space models</h1>
-<p>A <strong>dynamic model</strong> describes how a system changes through time: this year's state depends on last year's state. That makes the noise harder to handle than in a regression, because there are two kinds. Real year-to-year variation in the population (<strong>process noise</strong>) is carried forward into every later year. Counting error (<strong>observation noise</strong>) is not. A <strong>state-space model</strong> has both: a hidden true state that follows the dynamics, and observations scattered around it. This part builds one for a single time series, with a covariate, and fits it three ways.</p>
+<p>A <strong>dynamic model</strong> describes how a system changes through time, so that this year's state depends on last year's state (note: year is a common time step, but the time step could be any time unit). As in other hierarchical models, there are two kinds of error. What is new, and what makes them harder to handle than in classical linear regression, is that one of them propagates through time: real year-to-year variation in the population (<strong>process error</strong>, the first kind of error) is carried forward into every later year, while measurement error (<strong>observation error</strong>, the second kind) is not.<a href="#fn2" class="footnoteRef" id="fnref2"><sup>2</sup></a></p>
+<p>A model that has both process error and observation error is known as a <strong>state-space model</strong>. State-space models have a hidden (&quot;latent&quot;) true state that follows the dynamics (this year depends on last year, with some process error), with observation error layered on top of the process model.</p>
+<p>Here we work with a single simulated time series that has both process and observation error (and a covariate!). We then fit these data in a few different ways and compare the results.</p>
+<div id="vs-ar1" class="section level2">
+<h2>State-space models and AR(1) models</h2>
+<p>A hidden state that depends on its previous value probably rings a bell - it feels a lot like the AR(1) models from <a href="Week12_MixedModels.html#ar1">Week 12</a>, and it should: the basic recursion is the same. The difference is in <em>which quantity</em> the model 'remembers' from the past.</p>
+<p>Here are three different models for a yearly measurement <span class="math inline">\(y_t\)</span> with a covariate <span class="math inline">\(w_t\)</span> (say, precipitation).</p>
+<p><strong>1. Regression with AR(1) errors.</strong> The mean is an ordinary regression. Only the leftover error <span class="math inline">\(\eta_t\)</span> remembers last year. You can think of this as a model where the unobserved covariate is temporally autocorrelated, but the observed covariate effect is entirely independent from year to year (a pulse in the covariate in one year is NOT going to carry forward).</p>
+<p><span class="math display">\[y_t = \beta_0 + \beta_1 w_t + \eta_t, \qquad
+  \eta_t = \phi\,\eta_{t-1} + \varepsilon_t\]</span></p>
+<p><strong>2. Lagged response.</strong> The measurement itself remembers last year's observed/measured response. In this case, covariance among observations is now a function both of previous 'innovations' in the error process and of differences in the response that were driven by the observed covariate(s).</p>
+<p><span class="math display">\[y_t = a + b\,y_{t-1} + c\,w_t + \varepsilon_t\]</span></p>
+<p><strong>3. State-space.</strong> A hidden true state <span class="math inline">\(x_t\)</span> remembers last year, and the measurement (<span class="math inline">\(y_t\)</span> in this example) is that hidden state observed imperfectly (with additional &quot;observation error&quot;).</p>
+<p><span class="math display">\[x_t = a + b\,x_{t-1} + c\,w_t + \varepsilon_t, \qquad
+  y_t = x_t + \delta_t\]</span></p>
+<p>The models disagree about what is carried from one year to the next:</p>
+<table style="width:22%;">
+<colgroup>
+<col width="5%" />
+<col width="5%" />
+<col width="5%" />
+<col width="5%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="left">1. AR(1) errors</th>
+<th align="left">2. Lagged response</th>
+<th align="left">3. State-space</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">What has memory</td>
+<td align="left">the error <span class="math inline">\(\eta_t\)</span></td>
+<td align="left">the measurement <span class="math inline">\(y_t\)</span></td>
+<td align="left">the hidden state <span class="math inline">\(x_t\)</span></td>
+</tr>
+<tr class="even">
+<td align="left">A wet year's effect</td>
+<td align="left">that year only</td>
+<td align="left">carried forward</td>
+<td align="left">carried forward</td>
+</tr>
+<tr class="odd">
+<td align="left">An unexplained good year</td>
+<td align="left">carried forward</td>
+<td align="left">carried forward</td>
+<td align="left">carried forward</td>
+</tr>
+<tr class="even">
+<td align="left">A count that came in low</td>
+<td align="left">lumped into <span class="math inline">\(\eta_t\)</span>, so carried forward</td>
+<td align="left">carried forward</td>
+<td align="left">that year only</td>
+</tr>
+<tr class="odd">
+<td align="left">The coefficient on last year</td>
+<td align="left"><span class="math inline">\(\phi\)</span>, usually a nuisance</td>
+<td align="left"><span class="math inline">\(b\)</span>, density dependence</td>
+<td align="left"><span class="math inline">\(b\)</span>, density dependence</td>
+</tr>
+</tbody>
+</table>
+<p>The figure shows the same thing: what each model expects of the counts after a single event in year 0, with <span class="math inline">\(\phi = b = 0.7\)</span>.</p>
+<p><img src="Week15_DynamicModels_files/figure-html/memory-figure-1.png" width="720" style="display: block; margin: auto;" /></p>
+<p>Each bar is the expected change in the count. Grey is the year of the event, and red is what the model carries forward in time via its 'memory'. Only the state-space model treats the three events differently from one another: real changes persist, whether or not the covariate explains them, and a miscount (fortunately!) doesn't carry forward.</p>
+<p>So the state-space model isn't really a new kind of dependence. It uses the same recursion as the AR(1) models, placed in the hidden quantity we care about, with a measurement error layer on top.<a href="#fn3" class="footnoteRef" id="fnref3"><sup>3</sup></a></p>
+</div>
 <div id="two-noises" class="section level2">
-<h2>1. Two kinds of noise</h2>
-<p><img src="Week15_DynamicModels_files/figure-html/workflow-models-1.png" width="1750" style="display: block; margin: auto;" /></p>
+<h2>1. Two kinds of error</h2>
 <p>Male greater sage-grouse gather each spring on leks (display grounds), where they can be counted. A state wildlife agency has counted the same set of leks in one population every spring since 1996.</p>
 <pre class="r"><code>grouse &lt;- read.csv(&quot;data/SageGrouseTrend.csv&quot;)
 head(grouse, 4)</code></pre>
@@ -642,7 +710,7 @@ head(grouse, 4)</code></pre>
 ## 2 1997   309     1.67    6.025
 ## 3 1998   373    -1.24    5.917
 ## 4 1999   232    -0.12    5.581</code></pre>
-<p><code>males</code> is the total count, and <code>precip_z</code> is spring precipitation in the year <em>before</em> the count, in standard deviations from its long-term mean.<a href="#fn2" class="footnoteRef" id="fnref2"><sup>2</sup></a></p>
+<p><code>males</code> is the total lek count, and <code>precip_z</code> is spring precipitation in the year <em>before</em> the count, in standard deviations from its long-term mean.<a href="#fn4" class="footnoteRef" id="fnref4"><sup>4</sup></a></p>
 <p><img src="Week15_DynamicModels_files/figure-html/grouse-plot-1.png" width="720" style="display: block; margin: auto;" /></p>
 <p>The count peaked at 502 males in 2011. Over the last five years it has averaged 210, against 368 for the first fifteen. The agency's questions:</p>
 <ol style="list-style-type: decimal">
@@ -652,16 +720,16 @@ head(grouse, 4)</code></pre>
 <p>Both questions are about the future, so we need a model of how the population gets from one year to the next. A standard one is the <strong>Gompertz model</strong>:</p>
 <p><span class="math display">\[N_t = N_{t-1}\,\exp\!\big(a + (b - 1)\log N_{t-1} + c\,w_t +
 \varepsilon_t\big)\]</span></p>
-<p>The exponent is the population's growth rate from year <span class="math inline">\(t-1\)</span> to year <span class="math inline">\(t\)</span>. It has a baseline <span class="math inline">\(a\)</span>, a term that lowers growth when the population is already large (if <span class="math inline">\(b &lt; 1\)</span>), an effect <span class="math inline">\(c\)</span> of the covariate <span class="math inline">\(w_t\)</span> (here, precipitation), and noise. Taking logs, with <span class="math inline">\(x_t = \log N_t\)</span>, gives a linear model:</p>
+<p>The exponent is the population's growth rate from year <span class="math inline">\(t-1\)</span> to year <span class="math inline">\(t\)</span>. It has a baseline <span class="math inline">\(a\)</span>, a term that lowers growth when the population is already large (if <span class="math inline">\(b &lt; 1\)</span>), an effect <span class="math inline">\(c\)</span> of the covariate <span class="math inline">\(w_t\)</span> (here, precipitation), and random error. Taking logs, with <span class="math inline">\(x_t = \log N_t\)</span>, gives a linear model:</p>
 <p><span class="math display">\[x_t = a + b\,x_{t-1} + c\,w_t + \varepsilon_t, \qquad
 \varepsilon_t \sim N(0, \sigma_p^2)\]</span></p>
 <ul>
-<li><span class="math inline">\(b\)</span> measures <strong>density dependence</strong>. With <span class="math inline">\(b = 1\)</span> there is none: growth doesn't depend on population size, and the population wanders as a random walk with drift <span class="math inline">\(a\)</span>. With <span class="math inline">\(0 &lt; b &lt; 1\)</span> the population is pulled back toward an equilibrium at <span class="math inline">\(x^* = a / (1 - b)\)</span>, faster for smaller <span class="math inline">\(b\)</span>.<a href="#fn3" class="footnoteRef" id="fnref3"><sup>3</sup></a></li>
-<li><span class="math inline">\(\varepsilon_t\)</span> is <strong>process noise</strong>: good and bad years the covariate doesn't capture. It changes the real population, so it is part of <span class="math inline">\(x_t\)</span> and is carried into <span class="math inline">\(x_{t+1}\)</span>, <span class="math inline">\(x_{t+2}\)</span>, and so on.</li>
+<li><span class="math inline">\(b\)</span> measures <strong>density dependence</strong>. With <span class="math inline">\(b = 1\)</span> there is none: growth doesn't depend on population size, and the population wanders as a random walk with drift <span class="math inline">\(a\)</span>. With <span class="math inline">\(0 &lt; b &lt; 1\)</span> the population is pulled back toward an equilibrium at <span class="math inline">\(x^* = a / (1 - b)\)</span>, faster for smaller <span class="math inline">\(b\)</span>.<a href="#fn5" class="footnoteRef" id="fnref5"><sup>5</sup></a></li>
+<li><span class="math inline">\(\varepsilon_t\)</span> is <strong>process error</strong>: good and bad years the covariate doesn't capture. It changes the real population, so it is part of <span class="math inline">\(x_t\)</span> and is carried into <span class="math inline">\(x_{t+1}\)</span>, <span class="math inline">\(x_{t+2}\)</span>, and so on.</li>
 </ul>
 <p>We don't see <span class="math inline">\(x_t\)</span>. We see a count, and the log of the count is</p>
 <p><span class="math display">\[y_t = x_t + \delta_t, \qquad \delta_t \sim N(0, \sigma_o^2)\]</span></p>
-<p>where <span class="math inline">\(\delta_t\)</span> is <strong>observation noise</strong>: birds missed, leks visited on a poor morning. It affects one year's count and nothing else.<a href="#fn4" class="footnoteRef" id="fnref4"><sup>4</sup></a></p>
+<p>where <span class="math inline">\(\delta_t\)</span> is <strong>observation error</strong>, the gap between the count and the true number of males. Observers miss some birds, and the number of males that show up at a lek changes from morning to morning with the weather, so a survey can land on a morning when few are displaying. This error affects one year's count and nothing else: the population itself is unchanged, so next year's count starts fresh.<a href="#fn6" class="footnoteRef" id="fnref6"><sup>6</sup></a></p>
 <p>The widget simulates this model (without the covariate). Leave the &quot;filter&quot; box unchecked for now.</p>
 <div class="w746ss" id="ssw">
 <style>
@@ -670,6 +738,10 @@ head(grouse, 4)</code></pre>
 .w746ss .row label{color:var(--ink2);font-size:15px;margin:0;font-weight:400;min-width:230px}
 .w746ss .row input[type=range]{flex:1;min-width:160px}
 .w746ss .row output{font-weight:600;min-width:52px;text-align:right}
+.w746ss .row.ends{margin-top:-8px;font-size:12px;color:var(--ink2)}
+.w746ss .row.ends .sp{min-width:230px}
+.w746ss .row.ends .cap{flex:1;min-width:160px;display:flex;justify-content:space-between}
+.w746ss .row.ends .op{min-width:52px}
 .w746ss .row label.chk{min-width:0;color:var(--ink);cursor:pointer}
 .w746ss button{font-size:14px;padding:4px 12px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
 .w746ss button:hover{background:#eee}
@@ -680,9 +752,10 @@ head(grouse, 4)</code></pre>
 .w746ss canvas{width:100%;height:auto;display:block}
 @media (max-width:600px){.w746ss .cards{grid-template-columns:1fr}}
 </style>
-<div class="row"><label for="ssw-b">Density dependence, b</label><input type="range" id="ssw-b" min="0.3" max="0.98" step="0.01" value="0.7"><output id="ssw-b-o"></output></div>
-<div class="row"><label for="ssw-sp">Process noise SD, &sigma;<sub>p</sub></label><input type="range" id="ssw-sp" min="0" max="0.4" step="0.01" value="0.15"><output id="ssw-sp-o"></output></div>
-<div class="row"><label for="ssw-so">Observation noise SD, &sigma;<sub>o</sub></label><input type="range" id="ssw-so" min="0" max="0.4" step="0.01" value="0.2"><output id="ssw-so-o"></output></div>
+<div class="row"><label for="ssw-b">Carry-over from last year, b</label><input type="range" id="ssw-b" min="0.3" max="1" step="0.01" value="0.7"><output id="ssw-b-o"></output></div>
+<div class="row ends"><span class="sp"></span><span class="cap"><span>strong density dependence</span><span>none (random walk)</span></span><span class="op"></span></div>
+<div class="row"><label for="ssw-sp">Process error SD, &sigma;<sub>p</sub></label><input type="range" id="ssw-sp" min="0" max="0.4" step="0.01" value="0.15"><output id="ssw-sp-o"></output></div>
+<div class="row"><label for="ssw-so">Observation error SD, &sigma;<sub>o</sub></label><input type="range" id="ssw-so" min="0" max="0.4" step="0.01" value="0.2"><output id="ssw-so-o"></output></div>
 <div class="row"><button id="ssw-new">New series</button>
   <label class="chk"><input type="checkbox" id="ssw-filt"> Show the filter's estimate of the state</label></div>
 <canvas id="ssw-cv" width="760" height="360" role="img" aria-label="A simulated population over 40 years: the true state as a line, the counts as points, and optionally the Kalman filter's estimate with a band."></canvas>
@@ -701,29 +774,40 @@ function draw(){
   const b=+$('b').value,sp=+$('sp').value,so=+$('so').value,a=(1-b)*XEQ;
   $('b-o').textContent=b.toFixed(2);$('sp-o').textContent=sp.toFixed(2);$('so-o').textContent=so.toFixed(2);
   // simulate: the same random draws are rescaled as the sliders move
-  const x=[],y=[];let xp=XEQ+sp/Math.sqrt(1-b*b)*Z0;
+  // starting SD: the stationary value, held at its b = 0.98 level above that (it is infinite at b = 1)
+  const bs=Math.min(b,0.98),sd0=sp/Math.sqrt(1-bs*bs),rw=b>=0.995;
+  const x=[],y=[];let xp=XEQ+sd0*Z0;
   for(let t=0;t<T;t++){xp=a+b*xp+sp*ZP[t];x.push(xp);y.push(xp+so*ZO[t]);}
   // Kalman filter with the true parameter values
-  const mf=[],sf=[];let m=XEQ,P=sp*sp/(1-b*b),K=0;
+  const mf=[],sf=[];let m=XEQ,P=sd0*sd0,K=0;
   for(let t=0;t<T;t++){m=a+b*m;P=b*b*P+sp*sp;K=(P+so*so)>0?P/(P+so*so):0;m=m+K*(y[t]-m);P=(1-K)*P;mf.push(m);sf.push(Math.sqrt(P));}
   // regression slope of y[t] on y[t-1]
   let sx=0,sy=0;for(let t=1;t<T;t++){sx+=y[t-1];sy+=y[t];}
   const mx=sx/(T-1),my=sy/(T-1);let sxy=0,sxx=0;
   for(let t=1;t<T;t++){sxy+=(y[t-1]-mx)*(y[t]-my);sxx+=(y[t-1]-mx)*(y[t-1]-mx);}
-  const slope=sxx>0?sxy/sxx:NaN,vx=sp*sp/(1-b*b),expect=(vx+so*so)>0?b*vx/(vx+so*so):NaN;
-  $('s1').textContent=(isNaN(slope)?'n/a':slope.toFixed(2))+' in this series; '+(isNaN(expect)?'n/a':expect.toFixed(2))+' on average; true b = '+b.toFixed(2);
+  const slope=sxx>0?sxy/sxx:NaN,vx=rw?NaN:sp*sp/(1-b*b),expect=(vx+so*so)>0?b*vx/(vx+so*so):NaN;
+  $('s1').textContent=(isNaN(slope)?'n/a':slope.toFixed(2))+' in this series; '+(rw?'no long-run average (no equilibrium)':(isNaN(expect)?'n/a':expect.toFixed(2))+' on average')+'; true b = '+b.toFixed(2);
   $('s2').textContent=K.toFixed(2)+(K>0.995?'  (counts taken at face value)':K<0.005?'  (counts ignored)':'');
   // plot
   const cv=$('cv'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad={l:54,r:10,t:12,b:38};
-  const lo=Math.log(90),hi=Math.log(1000);
+  // y-axis: 90 to 1000 by default, widened only when the series (or the filter's band) leaves that range
+  let lo=Math.log(90),hi=Math.log(1000);const filt=$('filt').checked;
+  for(let t=0;t<T;t++){
+    lo=Math.min(lo,x[t]-0.1,y[t]-0.1);hi=Math.max(hi,x[t]+0.1,y[t]+0.1);
+    if(filt){lo=Math.min(lo,mf[t]-1.96*sf[t]-0.05);hi=Math.max(hi,mf[t]+1.96*sf[t]+0.05);}
+  }
+  if(hi>Math.log(1000))hi+=0.1*(hi-lo);   // headroom so the legend clears the series
+  const span=(hi-lo)/Math.LN10,mult=span<1.3?[1,2,3,5,8]:span<2.5?[1,2,5]:span<5?[1,3]:[1],ticks=[];
+  for(let k=Math.floor(lo/Math.LN10);k<=Math.ceil(hi/Math.LN10);k++)mult.forEach(m=>{const v=m*Math.pow(10,k);if(Math.log(v)>=lo&&Math.log(v)<=hi)ticks.push(v);});
+  const fmt=v=>v>=1e6?(v/1e6)+'M':v>=1e4?(v/1e3)+'k':v>=1?String(Math.round(v)):String(+v.toPrecision(1));
   const X=t=>pad.l+(t+0.5)/T*(W-pad.l-pad.r),Y=v=>H-pad.b-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(H-pad.t-pad.b);
   ctx.clearRect(0,0,W,H);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#999';ctx.lineWidth=1;ctx.strokeRect(pad.l,pad.t,W-pad.l-pad.r,H-pad.t-pad.b);
   ctx.fillStyle='#666';ctx.font='12px sans-serif';ctx.textAlign='center';
   [0,10,20,30,40].forEach(t=>ctx.fillText(t,pad.l+t/T*(W-pad.l-pad.r),H-pad.b+15));ctx.fillText('Year',(pad.l+W-pad.r)/2,H-6);
-  ctx.textAlign='right';[100,200,300,500,800].forEach(v=>{ctx.fillText(v,pad.l-6,Y(Math.log(v))+4);ctx.strokeStyle='#eee';ctx.beginPath();ctx.moveTo(pad.l,Y(Math.log(v)));ctx.lineTo(W-pad.r,Y(Math.log(v)));ctx.stroke();});
+  ctx.textAlign='right';ticks.forEach(v=>{ctx.fillText(fmt(v),pad.l-6,Y(Math.log(v))+4);ctx.strokeStyle='#eee';ctx.beginPath();ctx.moveTo(pad.l,Y(Math.log(v)));ctx.lineTo(W-pad.r,Y(Math.log(v)));ctx.stroke();});
   ctx.save();ctx.translate(14,(pad.t+H-pad.b)/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText('Males (log scale)',0,0);ctx.restore();
   ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,W-pad.l-pad.r,H-pad.t-pad.b);ctx.clip();
-  ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(pad.l,Y(XEQ));ctx.lineTo(W-pad.r,Y(XEQ));ctx.stroke();ctx.setLineDash([]);
+  if(!rw){ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(pad.l,Y(XEQ));ctx.lineTo(W-pad.r,Y(XEQ));ctx.stroke();ctx.setLineDash([]);}
   if($('filt').checked){
     ctx.fillStyle='rgba(42,120,214,0.18)';ctx.beginPath();
     for(let t=0;t<T;t++){const px=X(t),py=Y(mf[t]+1.96*sf[t]);t?ctx.lineTo(px,py):ctx.moveTo(px,py);}
@@ -737,7 +821,8 @@ function draw(){
   ctx.font='12px sans-serif';ctx.textAlign='left';let lx=pad.l+10,ly=pad.t+16;
   ctx.strokeStyle='#222';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.fillStyle='#222';ctx.fillText('true state',lx+28,ly);
   lx+=100;ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(lx+6,ly-4,3.6,0,2*Math.PI);ctx.fill();ctx.fillStyle='#222';ctx.fillText('count',lx+16,ly);
-  lx+=62;ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.setLineDash([]);ctx.fillText('equilibrium',lx+28,ly);
+  lx+=62;if(rw){ctx.fillStyle='#666';ctx.fillText('no equilibrium at b = 1',lx,ly);ctx.fillStyle='#222';lx+=42;}
+  else{ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.setLineDash([]);ctx.fillText('equilibrium',lx+28,ly);}
   if($('filt').checked){lx+=104;ctx.strokeStyle='#2a78d6';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.fillText('filter estimate (95% band)',lx+28,ly);}
 }
 ['b','sp','so'].forEach(id=>{$(id).oninput=draw;});$('filt').onchange=draw;$('new').onclick=()=>{sim();draw();};
@@ -746,16 +831,19 @@ sim();draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Set the observation noise to 0 and raise the process noise; then do the reverse. Both give a jagged series of counts. What differs between them? Look at how long the counts stay on one side of the equilibrium line.</p>
+<p><strong>Question:</strong> Set the observation error to 0 and raise the process error; then do the reverse. Both give a jagged series of counts. What differs between them? Look at how long the counts stay on one side of the equilibrium line.</p>
 </blockquote>
 <blockquote>
 <p><strong>Question:</strong> A very wet spring adds 0.3 to <span class="math inline">\(x_t\)</span>. With <span class="math inline">\(b = 0.7\)</span>, how much of that is left one year later? Two years later? What is left one year after an observer overcounts by the same amount?</p>
 </blockquote>
 </div>
 <div id="one-noise" class="section level2">
-<h2>2. Fitting with one kind of noise</h2>
-<p>If only one kind of noise were present, we could fit this model with tools from earlier in the semester. Bolker (section 11.4) recommends trying both simple fits before anything fancier.</p>
-<p><strong>Process noise only</strong> (<span class="math inline">\(\sigma_o = 0\)</span>). The counts are then the true states, so each year's log count can be predicted from the previous year's observed log count. That is a linear regression of <span class="math inline">\(y_t\)</span> on <span class="math inline">\(y_{t-1}\)</span> and <span class="math inline">\(w_t\)</span>, which Bolker calls <strong>one-step-ahead fitting</strong>:</p>
+<h2>2. Fitting with one kind of error</h2>
+<p>If only one kind of error were present, we could fit this model with tools from earlier in the semester. Bolker (section 11.4) recommends trying both simple fits before anything fancier.</p>
+<p><strong>Process error only</strong> (<span class="math inline">\(\sigma_o = 0\)</span>). The counts are then the true states, so each year's log count can be predicted from the previous year's observed log count. The conditional independence statement is: <em>given last year's count, this year's count is independent of every earlier count.</em></p>
+<p><span class="math display">\[y_t \mid y_{t-1} \sim N(a + b\,y_{t-1} + c\,w_t,\ \sigma_p^2),
+\qquad \mathcal{L} = \prod_{t=2}^{n} P(y_t \mid y_{t-1})\]</span></p>
+<p>The counts themselves are not independent (a high count tends to follow a high count), but once we condition on <span class="math inline">\(y_{t-1}\)</span> nothing is left over to link <span class="math inline">\(y_t\)</span> to the past, so the likelihood is a product of Normal densities. That is a linear regression of <span class="math inline">\(y_t\)</span> on <span class="math inline">\(y_{t-1}\)</span> and <span class="math inline">\(w_t\)</span>, which Bolker calls <strong>one-step-ahead fitting</strong>:</p>
 <pre class="r"><code>y &lt;- log(grouse$males)
 w &lt;- grouse$precip_z
 n &lt;- length(y)
@@ -765,7 +853,10 @@ round(summary(fit_proc)$coefficients, 3)</code></pre>
 ## (Intercept)    2.287      0.841   2.718    0.012
 ## y[-n]          0.597      0.147   4.064    0.000
 ## w[-1]          0.111      0.049   2.245    0.033</code></pre>
-<p><strong>Observation noise only</strong> (<span class="math inline">\(\sigma_p = 0\)</span>). The population then follows the deterministic curve exactly, starting from some <span class="math inline">\(x_1\)</span>, and all the scatter is counting error. We fit the whole curve at once (<strong>trajectory matching</strong>, or &quot;shooting&quot;):</p>
+<p><strong>Observation error only</strong> (<span class="math inline">\(\sigma_p = 0\)</span>). The population then follows the deterministic curve exactly, starting from some <span class="math inline">\(x_1\)</span>, and all the scatter is counting error. Write <span class="math inline">\(x_t(\theta)\)</span> for that curve: it depends on the parameters <span class="math inline">\(\theta = (a, b, c, x_1)\)</span> and the covariate, and on no count. The conditional independence statement is: <em>given the curve, every count is independent of every other count.</em></p>
+<p><span class="math display">\[y_t \mid x_t(\theta) \sim N(x_t(\theta),\ \sigma_o^2),
+\qquad \mathcal{L} = \prod_{t=1}^{n} P(y_t \mid x_t(\theta))\]</span></p>
+<p>Here last year's count tells us nothing about this year's once the curve is known, because a counting error doesn't carry over. We fit the whole curve at once (<strong>trajectory matching</strong>, or &quot;shooting&quot;):</p>
 <pre class="r"><code>nll_traj &lt;- function(par) {
   x &lt;- numeric(n)
   x[1] &lt;- par[4]
@@ -777,11 +868,14 @@ round(c(a = fit_traj$par[1], b = fit_traj$par[2], c = fit_traj$par[3], sigma_o =
 <pre><code>## a.(Intercept)       b.y[-n]       c.w[-1]       sigma_o 
 ##         0.525         0.905         0.156         0.257</code></pre>
 <p><img src="Week15_DynamicModels_files/figure-html/one-noise-plot-1.png" width="720" style="display: block; margin: auto;" /></p>
-<p>The same equation and the same data give <span class="math inline">\(\hat b =\)</span> 0.60 (process noise only) and 0.91 (observation noise only). The first describes a population that snaps back to its equilibrium within a couple of years. The second describes one that barely feels its own density. The one-step-ahead predictions (dashed) chase last year's count; the fitted trajectory (solid) ignores the counts entirely and responds only to precipitation.</p>
+<p>The same equation and the same data give <span class="math inline">\(\hat b =\)</span> 0.60 (process error only) and 0.91 (observation error only). The first describes strong density dependence: a population knocked away from its equilibrium closes half the gap in about 1.3 years. The second describes weak density dependence (<span class="math inline">\(b\)</span> close to 1): growth hardly changes with population size, and closing half the gap takes about 7 years. The one-step-ahead predictions (dashed) chase last year's count; the fitted trajectory (solid) ignores the counts entirely and responds only to precipitation.</p>
 <blockquote>
 <p><strong>Question:</strong> The count in 2016 was well below the counts on either side. What does each fit say happened that year? What does each predict for 2017 as a result?</p>
 </blockquote>
-<p>Each fit blames every departure on a single cause, and the truth is some of each. The cost of getting this wrong is not symmetric, and <a href="#identifiability">section 5</a> returns to it.</p>
+<p>Look at what <code>nll_traj()</code> is: a custom likelihood function handed to <code>optim()</code>, with the same basic idea as the ones we have <a href="Week6_LikelihoodAndPowerAnalysis.html#nll-function">written since Week 6</a>. The deterministic part turns the parameters into an expected value for every observation, <code>dnorm()</code> supplies the error distribution, and the function returns the negative sum of the log densities. The one new thing is the deterministic part. Before, it was a formula evaluated at each data point, such as a power law or a logistic curve. Here it is a process model run forward in a loop, each year computed from the year before. <code>optim()</code> neither knows nor cares: it proposes parameter values, the function simulates the population they imply and scores it against the counts, and the search goes on until no nearby trajectory fits better. Any process model that you can simulate forward from its parameters (a Ricker model, an age-structured model, a set of differential equations) can be fit to data this way!</p>
+<p>Both likelihoods are products of Normal densities. They differ in what each count is conditioned on: last year's <em>count</em> in the first fit, and a curve that never looks at the counts in the second. The <a href="#ssm">state-space model</a> includes both error processes, and ends up at a place somewhere between these two extremes.</p>
+<p>Its states aren't observed, though, so there is nothing we can condition on to break its likelihood into a simple product. <a href="#ssm">Section 3</a> is about getting around that.</p>
+<p>Neither fit can be right. The first treats every unexpected count as a real change in the population, and the second treats every one as a counting mistake, when real data have both. Ignoring observation error turns out to be the more harmful of the two mistakes (it makes density dependence look stronger than it is),<a href="#fn7" class="footnoteRef" id="fnref7"><sup>7</sup></a> which <a href="#identifiability">section 5</a> shows.</p>
 </div>
 <div id="ssm" class="section level2">
 <h2>3. The state-space model</h2>
@@ -793,34 +887,16 @@ round(c(a = fit_traj$par[1], b = fit_traj$par[2], c = fit_traj$par[3], sigma_o =
   &amp; \delta_t \sim N(0, \sigma_o^2)
 \end{aligned}\]</span></p>
 <p><img src="Week15_DynamicModels_files/figure-html/state-space-diagram-1.png" width="1300" style="display: block; margin: auto;" /></p>
-<p>The states <span class="math inline">\(x_1, \dots, x_n\)</span> are unobserved random quantities with their own distribution, which makes them <strong>random effects</strong>, one per year, and makes this a <a href="Week13_HierarchicalModelsAndGAMs.html#what-hierarchical">hierarchical model</a>. As with any random effect, the likelihood of the parameters <span class="math inline">\((a, b, c, \sigma_p, \sigma_o)\)</span> comes from integrating the hidden states out. Because every piece of this model is Normal and linear, that integral can be done exactly, and there are three ways to organize the work.</p>
-<div id="ssm-mvn" class="section level3">
-<h3>One multivariate Normal</h3>
-<p>The state equation is an <a href="Week12_MixedModels.html#ar1">AR(1) process</a>: the departure of <span class="math inline">\(x_t\)</span> from its expected value carries over to the next year with coefficient <span class="math inline">\(b\)</span> (the role <span class="math inline">\(\phi\)</span> played before). Adding independent observation noise puts an extra <span class="math inline">\(\sigma_o^2\)</span> on the diagonal. So the log counts are one draw from a multivariate Normal:</p>
-<p><span class="math display">\[\mathbf{y} \sim \text{MVN}(\boldsymbol\mu, V), \qquad
-V_{st} = \frac{\sigma_p^2}{1 - b^2}\,b^{|s - t|} + \sigma_o^2\,[s = t]\]</span></p>
-<p>The mean follows the deterministic part of the model, <span class="math inline">\(\mu_t = a + b\,\mu_{t-1} + c\,w_t\)</span>.<a href="#fn5" class="footnoteRef" id="fnref5"><sup>5</sup></a></p>
-<pre class="r"><code>nll_mvn &lt;- function(par) {
-  a &lt;- par[1]
-  b &lt;- plogis(par[2])          # keeps 0 &lt; b &lt; 1
-  c &lt;- par[3]
-  sigma_p &lt;- exp(par[4])
-  sigma_o &lt;- exp(par[5])
-  mu &lt;- numeric(n)
-  m &lt;- a / (1 - b)
-  for (t in seq_len(n)) mu[t] &lt;- m &lt;- a + b * m + c * w[t]
-  V &lt;- sigma_p^2 / (1 - b^2) * b^abs(outer(1:n, 1:n, &quot;-&quot;)) + sigma_o^2 * diag(n)
-  -mvtnorm::dmvnorm(y, mu, V, log = TRUE)
-}
-start &lt;- c(1.7, qlogis(0.7), 0.1, log(0.15), log(0.15))
-fit_mvn &lt;- optim(start, nll_mvn, method = &quot;BFGS&quot;)
-fit_mvn$value</code></pre>
-<pre><code>## [1] -0.2045389</code></pre>
-<p>This is the model-the-variance approach of <a href="Week11_LinearModelsAndVariance.html#variance">Weeks 11</a> through <a href="Week14_SpatialRegression.html#gp-space">14</a>, with a covariance matrix that has two parts.<a href="#fn6" class="footnoteRef" id="fnref6"><sup>6</sup></a> It works, but it builds and inverts an <span class="math inline">\(n \times n\)</span> matrix, and it never tells us what the hidden states were.</p>
-</div>
+<p>The states <span class="math inline">\(x_1, \dots, x_n\)</span> are unobserved random quantities with their own distribution, which makes them <strong>random effects</strong>, one per year, and makes this a hierarchical model. Like the other models for correlated observations in this course, it can be written in two forms (<a href="Week13_HierarchicalModelsAndGAMs.html#what-hierarchical">explicitly hierarchical vs. collapsed</a>), and the two give the same likelihood.</p>
+<ul>
+<li><strong>Conditional (explicitly hierarchical) form.</strong> The dependence is written directly into the model for the expected value. Each hidden state is conditioned on the previous state, and each count/observation depends only on its own underlying hidden state (which is itself a random process), <span class="math inline">\(y_t \mid x_t \sim N(x_t, \sigma_o^2)\)</span>. These are the two equations above. It compares to writing a random intercept model as <span class="math inline">\(y_{ij} \mid a_j\)</span>.</li>
+<li><strong>Marginal (collapsed) form.</strong> Integrate over the hidden states and a single distribution for the whole series of (log) counts is left. When both errors are Normal and both equations are linear, as they are here, that distribution is a multivariate Normal with all of the dependence in the variance-covariance matrix: an AR(1) matrix from the states, plus <span class="math inline">\(\sigma_o^2\)</span> on the diagonal from the independent observation errors. It compares to the block-diagonal <span class="math inline">\(V\)</span> of the random intercept model. A <a href="#ssm-mvn">bonus section</a> fits the model this way.</li>
+</ul>
+<p>In practice the conditional form is the one we usually think and build in, largely because it explicitly includes the hidden population we want to estimate! Also, it still works when the model stops being linear or Normal.</p>
+<p>Either way, the likelihood of the parameters <span class="math inline">\((a, b, c, \sigma_p, \sigma_o)\)</span> comes from integrating the hidden states out. Because every piece of this model is Normal and linear, that integral can be done exactly. We do it two ways: with the Kalman filter, and with a general-purpose method that also handles models the filter can't.</p>
 <div id="kalman" class="section level3">
 <h3>The Kalman filter</h3>
-<p>The <strong>Kalman filter</strong> gets the same likelihood by walking through the series one year at a time. At each step it holds a Normal belief about the current state: a best guess <span class="math inline">\(\hat x\)</span> and a variance <span class="math inline">\(P\)</span>. Each year has three moves.</p>
+<p>The <strong>Kalman filter</strong> gets the likelihood by walking through the series one year at a time. At each step it holds a Normal 'belief' about the current state: a best guess <span class="math inline">\(\hat x\)</span> and a variance <span class="math inline">\(P\)</span>. Each year has three moves.</p>
 <p><strong>Predict.</strong> Push last year's belief through the state equation:</p>
 <p><span class="math display">\[\hat x_{t|t-1} = a + b\,\hat x_{t-1|t-1} + c\,w_t, \qquad
 P_{t|t-1} = b^2 P_{t-1|t-1} + \sigma_p^2\]</span></p>
@@ -830,7 +906,7 @@ P_{t|t-1} = b^2 P_{t-1|t-1} + \sigma_p^2\]</span></p>
 <p><span class="math display">\[K_t = \frac{P_{t|t-1}}{P_{t|t-1} + \sigma_o^2}, \qquad
 \hat x_{t|t} = \hat x_{t|t-1} + K_t\,(y_t - \hat x_{t|t-1}), \qquad
 P_{t|t} = (1 - K_t)\,P_{t|t-1}\]</span></p>
-<p><span class="math inline">\(K_t\)</span>, the <strong>Kalman gain</strong>, is the weight given to the new count. If counts are exact (<span class="math inline">\(\sigma_o = 0\)</span>), <span class="math inline">\(K_t = 1\)</span> and the estimate jumps to the count. If counts are very noisy, <span class="math inline">\(K_t\)</span> is near 0 and the estimate stays with the prediction. This is the precision-weighted average behind <a href="Week13_HierarchicalModelsAndGAMs.html#pooling-by-hand">partial pooling</a>, with the model's prediction playing the part of the population-level mean (<a href="#kalman-derivation">derivation</a>).</p>
+<p><span class="math inline">\(K_t\)</span>, the <strong>Kalman gain</strong>, is the weight given to the new count. If counts are exact (<span class="math inline">\(\sigma_o = 0\)</span>), <span class="math inline">\(K_t = 1\)</span> and the estimate jumps to the count. If counts are very noisy, <span class="math inline">\(K_t\)</span> is near 0 and the estimate stays with the prediction. We have used this kind of weighting before. In <a href="Week13_HierarchicalModelsAndGAMs.html#pooling-by-hand">partial pooling</a>, a pond's estimate was pulled from its own data toward the mean of all the ponds, and pulled further when its own data were less precise. Here the new count takes the place of the pond's own data and the model's prediction takes the place of the overall mean. A <a href="#kalman-derivation">bonus section</a> works out where the formula comes from.</p>
 <pre class="r"><code>#  d: covariate effect on the observation (0 until section 4)
 kalman &lt;- function(a, b, c, sigma_p, sigma_o, d = 0, y = log(grouse$males), w = grouse$precip_z) {
   n &lt;- length(y)
@@ -853,10 +929,8 @@ kalman &lt;- function(a, b, c, sigma_p, sigma_o, d = 0, y = log(grouse$males), w
   list(nll = nll, x_pred = x_pred, P_pred = P_pred, x_filt = x_filt, P_filt = P_filt, K = K)
 }
 nll_ss &lt;- function(par, ...) kalman(par[1], plogis(par[2]), par[3], exp(par[4]), exp(par[5]), ...)$nll
-c(mvn = nll_mvn(start), kalman = nll_ss(start))       # same likelihood, two ways</code></pre>
-<pre><code>##       mvn    kalman 
-## 0.2488336 0.2488336</code></pre>
-<pre class="r"><code>fit_ss &lt;- optim(start, nll_ss, method = &quot;BFGS&quot;, hessian = TRUE)</code></pre>
+start &lt;- c(1.7, qlogis(0.7), 0.1, log(0.15), log(0.15))        # a, logit(b), c, log(sigma_p), log(sigma_o)
+fit_ss &lt;- optim(start, nll_ss, method = &quot;BFGS&quot;, hessian = TRUE)</code></pre>
 <table>
 <thead>
 <tr class="header">
@@ -905,16 +979,15 @@ c(mvn = nll_mvn(start), kalman = nll_ss(start))       # same likelihood, two way
 </tr>
 </tbody>
 </table>
-<p>The two functions return the same negative log-likelihood, and <code>optim()</code> lands on the same estimates from either. The state-space estimate of density dependence, <span class="math inline">\(\hat b =\)</span> 0.75, falls between the two one-noise fits (0.60 and 0.91), and the equilibrium is <span class="math inline">\(\exp(\hat a / (1 - \hat b)) =\)</span> 289 males. Look at the interval for <span class="math inline">\(b\)</span>, though: 0.35 to 0.94. Thirty years of counts say little about how strong the density dependence is.<a href="#fn7" class="footnoteRef" id="fnref7"><sup>7</sup></a> The precipitation effect is better determined.</p>
-<p>The filter's last gain is <span class="math inline">\(K =\)</span> 0.51: each new count moves the estimate of the population a bit more than halfway from the model's prediction toward the count. Go back to the <a href="#two-noises">widget</a> and check the &quot;filter&quot; box to see this at work: the filtered line follows the counts closely when observation noise is small and smooths through them when it is large.</p>
+<p>The state-space estimate of density dependence, <span class="math inline">\(\hat b =\)</span> 0.75, falls between the two single-error fits (0.60 and 0.91), and the equilibrium is <span class="math inline">\(\exp(\hat a / (1 - \hat b)) =\)</span> 289 males. Look at the interval for <span class="math inline">\(b\)</span>, though: 0.35 to 0.94. Thirty years of counts say little about how strong the density dependence is.<a href="#fn8" class="footnoteRef" id="fnref8"><sup>8</sup></a> The precipitation effect is better determined.</p>
+<p>The filter's last gain is <span class="math inline">\(K =\)</span> 0.51: each new count moves the estimate of the population a bit more than halfway from the model's prediction toward the count. Go back to the <a href="#two-noises">widget</a> and check the &quot;filter&quot; box to see this at work: the filtered line follows the counts closely when observation error is small and smooths through them when it is large.</p>
 <blockquote>
-<p><strong>Question:</strong> In the widget, with the filter on, raise the observation noise from 0.05 to 0.4 while leaving the process noise at 0.15. What happens to the Kalman gain, and to how the filtered line treats a single unusually high count?</p>
+<p><strong>Question:</strong> In the widget, with the filter on, raise the observation error from 0.05 to 0.4 while leaving the process error at 0.15. What happens to the Kalman gain, and to how the filtered line treats a single unusually high count?</p>
 </blockquote>
-<p>The Kalman filter's cost grows in proportion to <span class="math inline">\(n\)</span>, where the multivariate Normal's grows with <span class="math inline">\(n^3\)</span>. For 30 years nobody would notice. For daily data, or thousands of animals' tracks, the difference decides whether the model can be fit.</p>
 </div>
 <div id="ssm-laplace" class="section level3">
 <h3>Hidden states as random effects</h3>
-<p>The third way is the most general. Write the <strong>joint</strong> negative log-likelihood of the data <em>and</em> the hidden states, as if the states were known, and let software integrate the states out. The joint likelihood is three lines, one per arrow type in the diagram:</p>
+<p>The second way is more general. Write the <strong>joint</strong> negative log-likelihood of the data <em>and</em> the hidden states, as if the states were known, and let software integrate the states out. The joint likelihood is three lines, one per arrow type in the diagram:</p>
 <pre class="r"><code>library(RTMB)
 nll_joint &lt;- function(p) {
   b &lt;- plogis(p$logit_b)
@@ -932,8 +1005,9 @@ sdr &lt;- sdreport(obj)
 c(kalman = fit_ss$value, rtmb = fit_tmb$objective)</code></pre>
 <pre><code>##     kalman       rtmb 
 ## -0.2045389 -0.2045389</code></pre>
-<p><code>random = &quot;x&quot;</code> tells <code>RTMB</code> which parameters to integrate out. It does so with the <a href="Week12_MixedModels.html#glmm-by-hand">Laplace approximation</a>, which is exact when everything is Normal, so the answer matches the Kalman filter to the last digit. This is also what <code>glmmTMB</code> and <code>sdmTMB</code> do internally: both are front ends to the same engine (<code>TMB</code>).<a href="#fn8" class="footnoteRef" id="fnref8"><sup>8</sup></a></p>
-<p>The payoff is flexibility. A covariate anywhere, a different growth function, or counts that are Poisson instead of log-Normal each change one line of <code>nll_joint()</code>, and the Kalman filter no longer applies to most of those (<a href="#ss-counts">bonus</a>). It is also how most students' own dynamic models will be fit.</p>
+<p><code>random = &quot;x&quot;</code> tells <code>RTMB</code> which parameters to integrate out. It does so with the <a href="Week12_MixedModels.html#glmm-by-hand">Laplace approximation</a>, which is exact when everything is Normal, so the answer matches the Kalman filter to the last digit. This is also what <code>glmmTMB</code> and <code>sdmTMB</code> do internally: both are front ends to the same engine (<code>TMB</code>).<a href="#fn9" class="footnoteRef" id="fnref9"><sup>9</sup></a></p>
+<p>Why learn a second method when the Kalman filter already works? Because this one keeps working when the model changes.</p>
+<p>To use a Ricker growth function (for example), or to treat the observed counts as having a Poisson error distribution, you edit one line of <code>nll_joint()</code> and fit it the same way. The Kalman filter needs linear equations and Normal errors (a <a href="#ss-counts">bonus section</a> fits a negative binomial version). So the <code>RTMB</code> (or Stan) approach is probably the best place to start when you build a dynamic model with continuous hidden states for your own data.</p>
 </div>
 </div>
 <div id="states" class="section level2">
@@ -953,7 +1027,7 @@ head(round(smooth, 3), 3)</code></pre>
 </div>
 <div id="covariate-place" class="section level3">
 <h3>Where does a covariate go?</h3>
-<p>A covariate can enter either equation, and the two choices say different things.</p>
+<p>A covariate can enter either equation, and it means very different things in each case!</p>
 <ul>
 <li>In the <strong>state equation</strong> (<span class="math inline">\(c\,w_t\)</span>, as above) it changes the population. Its effect is carried forward by <span class="math inline">\(b\)</span> like any other change in the state.</li>
 <li>In the <strong>observation equation</strong>, <span class="math inline">\(y_t = x_t + d\,w_t + \delta_t\)</span>, it changes what the surveyors see without changing how many birds there are. Count date, observer experience, and weather on the morning of the count are covariates of this kind.</li>
@@ -965,7 +1039,7 @@ c(precip_in_state = -fit_ss$value, precip_in_observation = -fit_ss_obs$value)   
 <pre><code>##       precip_in_state precip_in_observation 
 ##             0.2045389            -1.6263307</code></pre>
 <p><img src="Week15_DynamicModels_files/figure-html/covariate-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
-<p>Both models have five parameters, so the log-likelihoods compare directly: the state-equation version is ahead by 1.8 units (3.7 AIC units), which is some support and far from decisive. The figure shows what the data have to go on. In the state equation, one wet spring raises the population for years afterward, by <span class="math inline">\(c\,b^k\)</span> after <span class="math inline">\(k\)</span> years. In the observation equation the effect is gone the next year. A run of wet springs therefore builds up: if precipitation stayed 1 SD above average indefinitely, the equilibrium would rise by <span class="math inline">\(\hat c / (1 - \hat b) =\)</span> 0.54 on the log scale, a factor of 1.7.</p>
+<p>Both models have five parameters, so the log-likelihoods compare directly: the state-equation version is ahead by 1.8 units (3.7 AIC units), which is some support but far from decisive. The figure shows what the data have to go on. In the state equation, one wet spring raises the population for years afterward, by <span class="math inline">\(c\,b^k\)</span> after <span class="math inline">\(k\)</span> years. In the observation equation the effect is gone the next year. A run of wet springs therefore builds up: if precipitation stayed 1 SD above average indefinitely, the equilibrium would rise by <span class="math inline">\(\hat c / (1 - \hat b) =\)</span> 0.54 on the log scale, a factor of 1.7.</p>
 <blockquote>
 <p><strong>Question:</strong> For each of these covariates, which equation does it belong in, and could it belong in both? (a) acres burned in the population's range last summer; (b) the number of mornings each lek was visited; (c) snow depth on the day of the count.</p>
 </blockquote>
@@ -995,7 +1069,7 @@ round(cbind(year = fc_avg$year, average = exp(fc_avg$x_hat), dry = exp(fc_dry$x_
 ## [4,] 2029     262 181
 ## [5,] 2030     269 178</code></pre>
 <p><img src="Week15_DynamicModels_files/figure-html/forecast-plot-1.png" width="720" style="display: block; margin: auto;" /></p>
-<p>Under average precipitation the forecast climbs back toward the equilibrium of 289 males, a feature of any model with <span class="math inline">\(b &lt; 1\)</span>. Under continued dry springs it settles near 168 instead. The bands widen for a few years and then level off, because density dependence limits how far process noise can carry the population.<a href="#fn9" class="footnoteRef" id="fnref9"><sup>9</sup></a></p>
+<p>Under average precipitation the forecast climbs back toward the estimated equilibrium of 289 males (the true value is 300), a feature of any model with <span class="math inline">\(b &lt; 1\)</span>. Under continued dry springs it settles near 168 instead. The bands widen for a few years and then level off, because density dependence limits how far process error can carry the population.<a href="#fn10" class="footnoteRef" id="fnref10"><sup>10</sup></a></p>
 <p>What we can tell the agency so far:</p>
 <ul>
 <li>The population is now at about 213 males, below an estimated equilibrium of 289.</li>
@@ -1009,7 +1083,7 @@ round(cbind(year = fc_avg$year, average = exp(fc_avg$x_hat), dry = exp(fc_dry$x_
 <h2>5. What goes wrong</h2>
 <p>State-space models ask a lot of a single time series. Two problems come up often enough to plan for.</p>
 <div id="bias" class="section level3">
-<h3>Ignoring observation noise exaggerates density dependence</h3>
+<h3>Ignoring observation error exaggerates density dependence</h3>
 <p>The one-step-ahead regression uses last year's <em>count</em> as its predictor, and the count is the state plus error. Error in a predictor pulls its slope toward zero. Here the slope is <span class="math inline">\(b\)</span>, and a <span class="math inline">\(b\)</span> closer to zero means stronger density dependence. The simulation below draws 500 series from the true model and fits each both ways, for 30 years and for 100:</p>
 <pre class="r"><code>sim_gompertz &lt;- function(n, a = 0.3 * log(300), b = 0.7, c = 0.15, sigma_p = 0.15, sigma_o = 0.20) {
   w &lt;- rnorm(n)
@@ -1030,18 +1104,18 @@ set.seed(746)
 sims30 &lt;- t(replicate(500, fit_both(30)))
 sims100 &lt;- t(replicate(500, fit_both(100)))</code></pre>
 <p><img src="Week15_DynamicModels_files/figure-html/sim-bias-plot-1.png" width="768" style="display: block; margin: auto;" /></p>
-<p>The true <span class="math inline">\(b\)</span> is 0.7. The regression averages 0.39 with 30 years and 0.46 with 100. More data helps only a little, because most of the bias is built into the method: with an endless series the regression would still give about 0.48. The state-space estimate averages 0.64 and 0.68. It is closer to the truth on average, but with 30 years its estimates are spread across most of the range from 0 to 1.<a href="#fn10" class="footnoteRef" id="fnref10"><sup>10</sup></a></p>
+<p>The true <span class="math inline">\(b\)</span> is 0.7. The regression averages 0.39 with 30 years and 0.46 with 100. More data helps only a little, because most of the bias is built into the method: with an endless series the regression would still give about 0.48. The state-space estimate averages 0.64 and 0.68. It is closer to the truth on average, but with 30 years its estimates are spread across most of the range from 0 to 1.<a href="#fn11" class="footnoteRef" id="fnref11"><sup>11</sup></a></p>
 </div>
 <div id="two-variances" class="section level3">
 <h3>Two variances from one series</h3>
-<p>The second problem is in the state-space fit itself. The data have to divide the total variation into process and observation noise, and the only information for doing so is the pattern of autocorrelation. Below is the profile log-likelihood for the two SDs in the grouse data (each point maximized over <span class="math inline">\(a\)</span>, <span class="math inline">\(b\)</span>, and <span class="math inline">\(c\)</span>):</p>
+<p>The second problem is in the state-space fit itself. The data have to divide the total variation into process and observation error, and the only information for doing so is the pattern of autocorrelation. Below is the profile log-likelihood for the two SDs in the grouse data (each point maximized over <span class="math inline">\(a\)</span>, <span class="math inline">\(b\)</span>, and <span class="math inline">\(c\)</span>):</p>
 <pre class="r"><code>sd_grid &lt;- seq(0.01, 0.36, length.out = 30)
 profile_nll &lt;- outer(sd_grid, sd_grid, Vectorize(function(sp, so) {
   f &lt;- function(p) kalman(p[1], plogis(p[2]), p[3], sp, so)$nll
   optim(fit_ss$par[1:3], f, method = &quot;BFGS&quot;)$value
 }))</code></pre>
 <p><img src="Week15_DynamicModels_files/figure-html/profile-plot-1.png" width="537.6" style="display: block; margin: auto;" /></p>
-<p>The surface is a curved ridge. Along it, less process noise can be traded for more observation noise with little loss of fit, and the approximate 95% region (heavy line) reaches both axes: these data can't rule out <span class="math inline">\(\sigma_p = 0\)</span> or <span class="math inline">\(\sigma_o = 0\)</span>. In the simulations above, 42% of the 30-year fits put one of the two SDs at essentially zero, although both were truly present; with 100 years it was 3%.<a href="#fn11" class="footnoteRef" id="fnref11"><sup>11</sup></a> When a fit reports an SD of zero, read it as &quot;can't be separated,&quot; and don't conclude that kind of noise is absent.</p>
+<p>The surface is a curved ridge. Along it, less process error can be traded for more observation error with little loss of fit, and the approximate 95% region (heavy line) reaches both axes: these data can't rule out <span class="math inline">\(\sigma_p = 0\)</span> or <span class="math inline">\(\sigma_o = 0\)</span>. In the simulations above, 42% of the 30-year fits put one of the two SDs at essentially zero, although both were truly present; with 100 years it was 3%.<a href="#fn12" class="footnoteRef" id="fnref12"><sup>12</sup></a> When a fit reports an SD of zero, read it as &quot;can't be separated,&quot; and don't conclude that kind of error is absent.</p>
 <p>What helps is information about one of the variances from outside the time series:</p>
 <ul>
 <li><strong>Replicate counts.</strong> Leks are usually counted several times each spring. The spread among counts in one spring estimates <span class="math inline">\(\sigma_o\)</span> directly, since the population didn't change between mornings.</li>
@@ -1054,11 +1128,39 @@ profile_nll &lt;- outer(sd_grid, sd_grid, Vectorize(function(sp, so) {
 <div id="ss-discussion" class="section level2">
 <h2>Discussion</h2>
 <blockquote>
-<p><strong>Discussion:</strong> Three fits of the same data give density dependence <span class="math inline">\(\hat b\)</span> of 0.60 (process noise only), 0.91 (observation noise only), and 0.75 (state-space, 95% interval 0.35 to 0.94). The agency wants to know how fast the population would recover from a bad year. What would you tell them, and which of the three numbers would you put in the report?</p>
+<p><strong>Discussion:</strong> Three fits of the same data give density dependence <span class="math inline">\(\hat b\)</span> of 0.60 (process error only), 0.91 (observation error only), and 0.75 (state-space, 95% interval 0.35 to 0.94). The agency wants to know how fast the population would recover from a bad year. What would you tell them, and which of the three numbers would you put in the report?</p>
 </blockquote>
 <blockquote>
 <p><strong>Discussion:</strong> A colleague fits the state-space model to 12 years of counts from another population and gets <span class="math inline">\(\hat\sigma_o = 0\)</span>. She concludes the counts are exact and switches to the one-step-ahead regression, which is simpler. What is wrong with the reasoning, and what would you do with 12 years of data?</p>
 </blockquote>
+</div>
+<div id="ssm-mvn" class="section level2">
+<h2>Bonus: the state-space model as one multivariate Normal</h2>
+<p>In its <a href="#ssm">marginal form</a> the state-space model is one multivariate Normal, so it can be fit with a covariance matrix and <code>dmvnorm()</code>, with no filter at all. The state equation is an <a href="Week12_MixedModels.html#ar1">AR(1) process</a>: the departure of <span class="math inline">\(x_t\)</span> from its expected value carries over to the next year with coefficient <span class="math inline">\(b\)</span> (the role <span class="math inline">\(\phi\)</span> played before). Adding independent observation error puts an extra <span class="math inline">\(\sigma_o^2\)</span> on the diagonal. So the log counts are one draw from a multivariate Normal:</p>
+<p><span class="math display">\[\mathbf{y} \sim \text{MVN}(\boldsymbol\mu, V), \qquad
+V_{st} = \frac{\sigma_p^2}{1 - b^2}\,b^{|s - t|} + \sigma_o^2\,[s = t]\]</span></p>
+<p>The mean follows the deterministic part of the model, <span class="math inline">\(\mu_t = a + b\,\mu_{t-1} + c\,w_t\)</span>.<a href="#fn13" class="footnoteRef" id="fnref13"><sup>13</sup></a></p>
+<pre class="r"><code>nll_mvn &lt;- function(par) {
+  a &lt;- par[1]
+  b &lt;- plogis(par[2])          # keeps 0 &lt; b &lt; 1
+  c &lt;- par[3]
+  sigma_p &lt;- exp(par[4])
+  sigma_o &lt;- exp(par[5])
+  mu &lt;- numeric(n)
+  m &lt;- a / (1 - b)
+  for (t in seq_len(n)) mu[t] &lt;- m &lt;- a + b * m + c * w[t]
+  V &lt;- sigma_p^2 / (1 - b^2) * b^abs(outer(1:n, 1:n, &quot;-&quot;)) + sigma_o^2 * diag(n)
+  -mvtnorm::dmvnorm(y, mu, V, log = TRUE)
+}
+c(mvn = nll_mvn(start), kalman = nll_ss(start))              # same likelihood at the starting values</code></pre>
+<pre><code>##       mvn    kalman 
+## 0.2488336 0.2488336</code></pre>
+<pre class="r"><code>fit_mvn &lt;- optim(start, nll_mvn, method = &quot;BFGS&quot;)
+c(mvn = fit_mvn$value, kalman = fit_ss$value)                # and at the maximum</code></pre>
+<pre><code>##        mvn     kalman 
+## -0.2045389 -0.2045389</code></pre>
+<p>The two functions return the same negative log-likelihood, and <code>optim()</code> lands on the same estimates from either. This is the model-the-variance approach of <a href="Week11_LinearModelsAndVariance.html#variance">Weeks 11</a> through <a href="Week14_SpatialRegression.html#gp-space">14</a>, with a covariance matrix that has two parts.<a href="#fn14" class="footnoteRef" id="fnref14"><sup>14</sup></a> It works, but it builds and inverts an <span class="math inline">\(n \times n\)</span> matrix, and it never tells us what the hidden states were.</p>
+<p>The Kalman filter's cost grows in proportion to <span class="math inline">\(n\)</span>, where the multivariate Normal's grows with <span class="math inline">\(n^3\)</span>. With 30 years of counts both run in an instant. With ten years of daily data (<span class="math inline">\(n\)</span> = 3650), the multivariate Normal has to factor a 3650 <span class="math inline">\(\times\)</span> 3650 matrix every time <code>optim()</code> tries new parameter values, while the Kalman filter is still one pass through a loop. For long series, or many series at once (GPS tracks from hundreds of animals, say), the filter is often the only one of the two that finishes.</p>
 </div>
 <div id="kalman-derivation" class="section level2">
 <h2>Bonus: where the Kalman update comes from</h2>
@@ -1067,12 +1169,12 @@ profile_nll &lt;- outer(sd_grid, sd_grid, Vectorize(function(sp, so) {
 \qquad
 \hat x_{t|t} = \frac{\hat x_{t|t-1}/P_{t|t-1} + y_t/\sigma_o^2}
 {1/P_{t|t-1} + 1/\sigma_o^2}\]</span></p>
-<p>Multiply the top and bottom of the second expression by <span class="math inline">\(P_{t|t-1}\,\sigma_o^2\)</span> and collect terms, and it becomes <span class="math inline">\(\hat x_{t|t-1} + K_t (y_t - \hat x_{t|t-1})\)</span> with <span class="math inline">\(K_t = P_{t|t-1} / (P_{t|t-1} + \sigma_o^2)\)</span>. So the filter does one Bayesian update per year, with each year's posterior pushed through the state equation to become the next year's prior. The likelihood contribution in the &quot;score&quot; step is the prior predictive density of <span class="math inline">\(y_t\)</span>, and multiplying those together across years is the chain rule of probability, <span class="math inline">\(P(y_1, \dots, y_n) = P(y_1)\,P(y_2 \mid y_1)\cdots P(y_n \mid y_1, \dots, y_{n-1})\)</span>.<a href="#fn12" class="footnoteRef" id="fnref12"><sup>12</sup></a></p>
+<p>Multiply the top and bottom of the second expression by <span class="math inline">\(P_{t|t-1}\,\sigma_o^2\)</span> and collect terms, and it becomes <span class="math inline">\(\hat x_{t|t-1} + K_t (y_t - \hat x_{t|t-1})\)</span> with <span class="math inline">\(K_t = P_{t|t-1} / (P_{t|t-1} + \sigma_o^2)\)</span>. So the filter does one Bayesian update per year, with each year's posterior pushed through the state equation to become the next year's prior. The likelihood contribution in the &quot;score&quot; step is the prior predictive density of <span class="math inline">\(y_t\)</span>, and multiplying those together across years is the chain rule of probability, <span class="math inline">\(P(y_1, \dots, y_n) = P(y_1)\,P(y_2 \mid y_1)\cdots P(y_n \mid y_1, \dots, y_{n-1})\)</span>.<a href="#fn15" class="footnoteRef" id="fnref15"><sup>15</sup></a></p>
 </div>
 <div id="acf-pacf" class="section level2">
-<h2>Bonus: what observation noise does to the ACF</h2>
+<h2>Bonus: what observation error does to the ACF</h2>
 <p>The Week 12 page shows how to tell autoregressive (AR) from moving-average (MA) errors by their autocorrelation and partial autocorrelation functions, with a widget for trying it on simulated series (<a href="Week12_MixedModels.html#bonus-acf-pacf">AR or MA?</a>). The same plots say something about a state-space model.</p>
-<p>The Gompertz state is AR(1), so its autocorrelation at lag <span class="math inline">\(k\)</span> is <span class="math inline">\(b^k\)</span>. Adding observation noise turns the <em>observed</em> series into a mixture of the two types, an ARMA(1,1). Its ACF still decays at rate <span class="math inline">\(b\)</span> per lag, but it starts lower than an AR(1) would, because observation noise adds variance to every count without adding any covariance between counts:</p>
+<p>The Gompertz state is AR(1), so its autocorrelation at lag <span class="math inline">\(k\)</span> is <span class="math inline">\(b^k\)</span>. Adding observation error turns the <em>observed</em> series into a mixture of the two types, an ARMA(1,1). Its ACF still decays at rate <span class="math inline">\(b\)</span> per lag, but it starts lower than an AR(1) would, because observation error adds variance to every count without adding any covariance between counts:</p>
 <p><span class="math display">\[\text{Cor}(y_t, y_{t-k}) = b^k \,
   \frac{\text{Var}(x)}{\text{Var}(x) + \sigma_o^2}\]</span></p>
 <p>At the grouse estimates (leaving precipitation aside) the fraction is 0.63, so the lag-1 correlation of the counts would be 0.47, not 0.75. That lowered starting point is the only signal in the data for separating <span class="math inline">\(\sigma_p\)</span> from <span class="math inline">\(\sigma_o\)</span>, which is why the <a href="#two-variances">separation is so fragile</a>. And with 30 years the plots themselves are barely readable:</p>
@@ -1110,8 +1212,8 @@ round(c(a = unname(fit_nb$par[&quot;a&quot;]), b = plogis(unname(fit_nb$par[&quo
 <ul>
 <li><strong>Harvested populations.</strong> A surplus production model subtracts the catch in the state equation, <span class="math inline">\(B_{t+1} = B_t + r B_t (1 - B_t / K) - C_t\)</span>, and treats a survey or catch-per-effort index as the observation. This is the simplest kind of fisheries stock assessment; current versions are state-space models fit with <code>TMB</code> (SPiCT; Pedersen and Berg 2017, <em>Fish and Fisheries</em> 18: 226-243) or by MCMC (JABBA).</li>
 <li><strong>Nonlinear growth.</strong> Ricker, theta-logistic, or predator-prey dynamics make the state equation nonlinear. The Laplace route above still works for mild nonlinearity; strongly nonlinear or chaotic models call for MCMC or simulation-based methods (particle filters, in the <code>pomp</code> and <code>nimble</code> packages).</li>
-<li><strong>Continuous time.</strong> When the model is a differential equation (Bolker's section 11.2), the state equation is solved numerically between observations (<code>deSolve</code>), and observation-noise-only trajectory matching is the common starting point.</li>
-<li><strong>Many time series.</strong> <code>MARSS</code> fits several populations at once, with shared or separate parameters and correlated process noise. The <a href="#demo">spatiotemporal model below</a> does the same with correlation that depends on distance.</li>
+<li><strong>Continuous time.</strong> When the model is a differential equation (Bolker's section 11.2), the state equation is solved numerically between observations (<code>deSolve</code>), and observation-error-only trajectory matching is the common starting point.</li>
+<li><strong>Many time series.</strong> <code>MARSS</code> fits several populations at once, with shared or separate parameters and correlated process error. The <a href="#demo">spatiotemporal model below</a> does the same with correlation that depends on distance.</li>
 <li><strong>Age or stage structure.</strong> Integrated population models combine counts with survival and reproduction data in one state-space likelihood.</li>
 <li><strong>Discrete states.</strong> When the hidden state is a category (occupied or empty; resting, foraging, or traveling), the model is a hidden Markov model. <a href="#occupancy">Dynamic occupancy</a> is the example on this page.</li>
 </ul>
@@ -1122,7 +1224,6 @@ round(c(a = unname(fit_nb$par[&quot;a&quot;]), b = plogis(unname(fit_nb$par[&quo
 <p>The state-space model above follows one population. Most monitoring programs follow many sites, and the sites are on a map. This part takes a lek-by-lek data set from the agency's questions to an answer, using a model that has a covariate that varies in space and time, a <a href="Week14_SpatialRegression.html#gp-space">spatial random field</a>, and a second field that changes from year to year with AR(1) dynamics. It uses <code>sdmTMB</code> throughout.</p>
 <div id="demo-problem" class="section level2">
 <h2>1. Problem and data</h2>
-<p><img src="Week15_DynamicModels_files/figure-html/workflow-all-1.png" width="1750" style="display: block; margin: auto;" /></p>
 <p>A district covering 100 by 80 km has 60 leks, each counted every spring from 2011 to 2025.</p>
 <pre class="r"><code>lk &lt;- read.csv(&quot;data/LekCounts.csv&quot;)
 lk$sage_c &lt;- (lk$sagebrush_pct - 20) / 10        # sagebrush cover: 10-point units above 20%
@@ -1131,7 +1232,7 @@ head(lk, 3)</code></pre>
 ## 1 L01 27.5 71.4            35 2011     0.31    22   -0.836    1.5
 ## 2 L02 37.7 24.3            19 2011    -0.39    46    0.645   -0.1
 ## 3 L03 57.0 36.9            26 2011    -0.39    69    0.520    0.6</code></pre>
-<p>Each row is one lek in one year: its coordinates in km, sagebrush cover within 1 km (percent, treated as fixed over these years), the previous spring's precipitation at that lek (<code>precip_z</code>, in SD units), and the count of males.<a href="#fn13" class="footnoteRef" id="fnref13"><sup>13</sup></a> Precipitation differs among years and, within a year, among leks: it is a <strong>spatiotemporal covariate</strong>.</p>
+<p>Each row is one lek in one year: its coordinates in km, sagebrush cover within 1 km (percent, treated as fixed over these years), the previous spring's precipitation at that lek (<code>precip_z</code>, in SD units), and the count of males.<a href="#fn16" class="footnoteRef" id="fnref16"><sup>16</sup></a> Precipitation differs among years and, within a year, among leks: it is a <strong>spatiotemporal covariate</strong>.</p>
 <p><img src="Week15_DynamicModels_files/figure-html/demo-data-plot-1.png" width="912" style="display: block; margin: auto;" /></p>
 <p>The district total rose to 4401 males in 2019 and was 1670 in 2025. The agency's questions:</p>
 <ol style="list-style-type: decimal">
@@ -1193,8 +1294,8 @@ head(lk, 3)</code></pre>
 </table>
 <p>M3 is the spatial version of the model in the <a href="#ssm">first part of this page</a>. Its field follows</p>
 <p><span class="math display">\[\epsilon_{s,t} = \rho\,\epsilon_{s,t-1} + \eta_{s,t}\]</span></p>
-<p>where each year's shocks <span class="math inline">\(\eta_{s,t}\)</span> are spatially correlated: a drought, fire, or disease outbreak hits neighboring leks together. Compare the Gompertz state equation written as departures from equilibrium, <span class="math inline">\(x_t - x^* = b\,(x_{t-1} - x^*) + \varepsilon_t\)</span>: here <span class="math inline">\(\rho\)</span> plays the part of <span class="math inline">\(b\)</span>, and the shocks are process noise with a map.<a href="#fn14" class="footnoteRef" id="fnref14"><sup>14</sup></a> M4 sets <span class="math inline">\(\rho = 1\)</span> (no density dependence, in the Gompertz reading). The negative binomial is the observation model. The hidden state is the whole surface <span class="math inline">\(\log\mu_{s,t}\)</span>, and the Laplace approximation integrates the fields out, as in the <a href="#ssm-laplace"><code>RTMB</code> fit</a>.</p>
-<p>One difference from that model matters for interpretation. Precipitation here sits in the regression part, outside the AR(1) recursion, so <span class="math inline">\(\beta_2\)</span> is its effect on <em>that year's</em> expected count and is not carried forward by <span class="math inline">\(\rho\)</span>. This is the <a href="Week12_MixedModels.html#lagged-response">regression-with-AR-errors</a> form.<a href="#fn15" class="footnoteRef" id="fnref15"><sup>15</sup></a></p>
+<p>where each year's shocks <span class="math inline">\(\eta_{s,t}\)</span> are spatially correlated: a drought, fire, or disease outbreak hits neighboring leks together. Compare the Gompertz state equation written as departures from equilibrium, <span class="math inline">\(x_t - x^* = b\,(x_{t-1} - x^*) + \varepsilon_t\)</span>: here <span class="math inline">\(\rho\)</span> plays the part of <span class="math inline">\(b\)</span>, and the shocks are process error with a map.<a href="#fn17" class="footnoteRef" id="fnref17"><sup>17</sup></a> M4 sets <span class="math inline">\(\rho = 1\)</span> (no density dependence, in the Gompertz reading). The negative binomial is the observation model. The hidden state is the whole surface <span class="math inline">\(\log\mu_{s,t}\)</span>, and the Laplace approximation integrates the fields out, as in the <a href="#ssm-laplace"><code>RTMB</code> fit</a>.</p>
+<p>One difference from that model matters for interpretation. Precipitation here sits in the regression part, outside the AR(1) recursion, so <span class="math inline">\(\beta_2\)</span> is its effect on <em>that year's</em> expected count and is not carried forward by <span class="math inline">\(\rho\)</span>. This is the <a href="Week12_MixedModels.html#lagged-response">regression-with-AR-errors</a> form.<a href="#fn18" class="footnoteRef" id="fnref18"><sup>18</sup></a></p>
 <blockquote>
 <p><strong>Question:</strong> Picture the yearly maps of <span class="math inline">\(\epsilon_{s,t}\)</span> for five years in a row under M2 and under M3. How would the two sets of maps differ? Which model has a better chance of forecasting next year?</p>
 </blockquote>
@@ -1239,24 +1340,11 @@ m4 &lt;- fit_st(&quot;rw&quot;)</code></pre>
 ## 3 sigma_O    0.574    0.0895    0.423     0.779
 ## 4 sigma_E    0.336    0.0393    0.267     0.423
 ## 5 rho        0.723   NA         0.520     0.849</code></pre>
-<p>All of <code>sanity()</code>'s checks pass. The precipitation effect is 0.24 (truth 0.25) and the AR(1) coefficient <span class="math inline">\(\hat\rho\)</span> is 0.72 (95% interval 0.52 to 0.85; truth 0.7). The sagebrush effect is 0.39 with a standard error of 0.10 (truth 0.4). Model M0, with no fields, reports a standard error of 0.04 for the same coefficient: sagebrush is a property of the lek, there are only 60 leks, and M0 counts each of a lek's 15 years as a fresh piece of evidence about it.</p>
-<p>For a dynamic model the residual check that matters most is correlation through time. If the model has captured the dynamics, a lek's residual this year should say nothing about its residual next year:</p>
-<pre class="r"><code>set.seed(746)
-resid_lag1 &lt;- function(fit) {
-  r &lt;- residuals(fit, type = &quot;mle-mvn&quot;)       # randomized quantile residuals, Normal if the model is right
-  o &lt;- order(lk$lek, lk$year)
-  same_lek &lt;- lk$lek[o][-1] == lk$lek[o][-nrow(lk)]
-  cor(r[o][-1][same_lek], r[o][-nrow(lk)][same_lek])
-}
-lag1 &lt;- c(M1 = resid_lag1(m1), M2 = resid_lag1(m2), M3 = resid_lag1(m3))
-round(lag1, 2)                                # lag-1 correlation of residuals within leks</code></pre>
-<pre><code>##   M1   M2   M3 
-## 0.31 0.24 0.13</code></pre>
-<p>M1 leaves a lag-1 residual correlation of 0.31: leks that were above expectation one year tend to be above it the next. M3 removes most of that (0.13).</p>
+<p>All of <code>sanity()</code>'s checks pass. The precipitation effect is 0.24 (truth 0.25) and the AR(1) coefficient <span class="math inline">\(\hat\rho\)</span> is 0.72 (95% interval 0.52 to 0.85; truth 0.7). The sagebrush effect is 0.39 with a standard error of 0.10 (truth 0.4). Model M0, with no fields, reports a standard error of 0.04 for the same coefficient: sagebrush is a property of the lek, there are only 60 leks, and M0 counts each of a lek's 15 years as a fresh piece of evidence about it. A <a href="#demo-residuals">bonus section</a> checks whether M3 has removed the correlation through time in the residuals.</p>
 </div>
 <div id="demo-compare" class="section level2">
 <h2>4. Compare</h2>
-<p><img src="Week15_DynamicModels_files/figure-html/workflow-compare-1.png" width="1750" style="display: block; margin: auto;" /></p>
+<p>The five candidates have the same fixed effects and differ only in their random fields, so AIC compares them directly:</p>
 <pre class="r"><code>aic &lt;- AIC(m0, m1, m2, m3, m4)
 aic$dAIC &lt;- aic$AIC - min(aic$AIC)
 round(aic, 1)</code></pre>
@@ -1266,38 +1354,11 @@ round(aic, 1)</code></pre>
 ## m2  7 7906.5  50.9
 ## m3  8 7855.7   0.0
 ## m4  7 7867.4  11.7</code></pre>
-<p>M3 is best by AIC, with the random walk next.</p>
-<p>The agency's second question is a forecast, so the more direct test is to forecast. Fit each model to the years through 2018 and predict the 2019 counts; then fit through 2019 and predict 2020; and so on, seven forecasts in all. <code>extra_time</code> tells <code>sdmTMB</code> to carry the fields forward into a year with no data. This is the time-series counterpart of <a href="Week14_SpatialRegression.html#demo-compare">holding out spatial blocks</a>: cross-validation with random folds would let each model fill in a missing lek-year from the years on either side, which is a much easier job than forecasting.</p>
-<pre class="r"><code>forecast_one &lt;- function(origin) {
-  train &lt;- lk[lk$year &lt;= origin, ]
-  test &lt;- lk[lk$year == origin + 1, ]
-  fits &lt;- list(M0 = sdmTMB(males ~ sage_c + precip_z, data = train, family = nbinom2(), spatial = &quot;off&quot;),
-               M1 = fit_st(&quot;off&quot;, data = train, extra_time = origin + 1),
-               M2 = fit_st(&quot;iid&quot;, data = train, extra_time = origin + 1),
-               M3 = fit_st(&quot;ar1&quot;, data = train, extra_time = origin + 1),
-               M4 = fit_st(&quot;rw&quot;, data = train, extra_time = origin + 1))
-  sapply(fits, function(f) mean(abs(test$males - exp(predict(f, newdata = test)$est))))
-}
-forecast_err &lt;- t(sapply(2018:2024, forecast_one))
-rownames(forecast_err) &lt;- 2019:2025
-round(rbind(forecast_err, mean = colMeans(forecast_err)), 1)      # mean absolute error, males per lek</code></pre>
-<pre><code>##        M0   M1   M2   M3   M4
-## 2019 43.4 32.9 33.4 31.4 30.7
-## 2020 39.2 29.0 29.2 27.8 29.0
-## 2021 21.8 17.5 16.8 20.4 22.7
-## 2022 32.4 25.9 23.8 18.5 19.1
-## 2023 18.0 14.7 14.3 11.7 11.5
-## 2024 28.0 21.2 19.9 18.4 18.9
-## 2025 14.5 10.0 10.1 12.3 13.1
-## mean 28.2 21.6 21.1 20.1 20.7</code></pre>
-<p>Averaged over the seven forecasts, M3 has the smallest error (20.1 males per lek, against 28.2 for M0), in agreement with AIC. The margins among M1 to M4 are much smaller than AIC's, though, and M3 has the smallest error in only 3 of the seven years. Most of the gain over M0 comes from the permanent field <span class="math inline">\(\omega_s\)</span>: knowing which leks are always large is worth more to a forecast than knowing which were above expectation last year.<a href="#fn16" class="footnoteRef" id="fnref16"><sup>16</sup></a></p>
-<blockquote>
-<p><strong>Question:</strong> M3 and M4 differ in one assumption: whether a local departure eventually fades (<span class="math inline">\(\rho &lt; 1\)</span>) or persists indefinitely (<span class="math inline">\(\rho = 1\)</span>). For a one-year forecast they perform about the same. Would you expect that to hold for a ten-year forecast? What would each model say about a lek that is far below expectation today?</p>
-</blockquote>
+<p>M3 is best by AIC, with the random walk next. The agency's second question is a forecast, so a <a href="#demo-forecast-test">bonus section</a> also scores each model on one-year-ahead forecasts of years held out of the fit. M3 comes out ahead there too, by a smaller margin.</p>
 </div>
 <div id="demo-forecast" class="section level2">
 <h2>5. Fields and forecasts</h2>
-<p>Refit M3 with the two forecast years included, and predict the spatiotemporal field on a 2-km grid for a few years:</p>
+<p>Refit M3 with the two forecast years included (<code>extra_time</code> tells <code>sdmTMB</code> to carry the fields forward into years with no data), and predict the spatiotemporal field on a 2-km grid for a few years:</p>
 <pre class="r"><code>m3f &lt;- fit_st(&quot;ar1&quot;, extra_time = 2026:2027)
 grid &lt;- expand.grid(x_km = seq(1, 99, 2), y_km = seq(1, 79, 2), year = c(2019, 2022, 2025, 2027),
                     sage_c = 0, precip_z = 0)
@@ -1313,7 +1374,7 @@ round(parts[parts$year %in% c(yr_peak, 2025), ], 2)</code></pre>
 ## 9  2019        0.28       0.14
 ## 15 2025       -0.52       0.03</code></pre>
 <p>Between 2019 and 2025 the mean log expected count fell by 0.91. Precipitation accounts for 0.80 of that and the spatiotemporal field for 0.10: 88% weather, 12% something else. District-wide, the drop is mostly weather. The 2025 map shows the few places where it isn't.</p>
-<p>For the forecast, future precipitation is unknown, so we use two scenarios again.<a href="#fn17" class="footnoteRef" id="fnref17"><sup>17</sup></a> <code>predict()</code> with <code>nsim</code> draws from the joint uncertainty in the coefficients and fields:</p>
+<p>For the forecast, future precipitation is unknown, so we use two scenarios again.<a href="#fn19" class="footnoteRef" id="fnref19"><sup>19</sup></a> <code>predict()</code> with <code>nsim</code> draws from the joint uncertainty in the coefficients and fields:</p>
 <pre class="r"><code>leks &lt;- unique(lk[, c(&quot;lek&quot;, &quot;x_km&quot;, &quot;y_km&quot;, &quot;sage_c&quot;)])
 new_avg &lt;- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # every lek in both years
 new_dry &lt;- transform(new_avg, precip_z = -1)
@@ -1346,16 +1407,62 @@ round(fc_tab)                                                           # expect
 <ol start="2157" style="list-style-type: decimal">
 <li></li>
 </ol>
-<p>The AR(1) model is corroborated against rivals with no memory and, less firmly, against one with permanent memory. Whether the low areas reflect something lasting (habitat loss) or something that fades (a local drought the covariate missed) is the M3-versus-M4 question, and 15 years of counts leave it open.</p>
+<p>The AR(1) model is corroborated against rivals with no memory and, less firmly, against one with permanent memory. Whether the low areas reflect something lasting (habitat loss) or something that fades (a local drought the covariate missed) is the M3-versus-M4 question, and with 15 years of counts we don't have much to go on here!</p>
 </div>
 <div id="wod" class="section level2">
-<h2>A take-home exercise</h2>
-<p>The WOD (workout of the day, a short exercise) that goes with this page is <a href="wod/WOD_Week15_Lecture1_FilterByHand.pdf"><em>Filter by Hand</em></a>. It works one step of the Kalman filter on paper and then fits a state-space model to a different data set, counts of desert bighorn sheep.</p>
+<h2>An optional exercise</h2>
+<p>The WOD (workout of the day, a short exercise) that goes with this page is <a href="wod/WOD_Week15_Lecture1_FilterByHand.pdf"><em>Filter by Hand</em></a>. It works one step of the Kalman filter on paper and then fits a state-space model to a different data set, counts of desert bighorn sheep. It is extra practice and isn't collected.</p>
+</div>
+<div id="demo-residuals" class="section level2">
+<h2>Bonus: are the residuals still correlated through time?</h2>
+<p>For a dynamic model the residual check that matters most is correlation through time. If the model has captured the dynamics, a lek's residual this year should say nothing about its residual next year:</p>
+<pre class="r"><code>set.seed(746)
+resid_lag1 &lt;- function(fit) {
+  r &lt;- residuals(fit, type = &quot;mle-mvn&quot;)       # randomized quantile residuals, Normal if the model is right
+  o &lt;- order(lk$lek, lk$year)
+  same_lek &lt;- lk$lek[o][-1] == lk$lek[o][-nrow(lk)]
+  cor(r[o][-1][same_lek], r[o][-nrow(lk)][same_lek])
+}
+lag1 &lt;- c(M1 = resid_lag1(m1), M2 = resid_lag1(m2), M3 = resid_lag1(m3))
+round(lag1, 2)                                # lag-1 correlation of residuals within leks</code></pre>
+<pre><code>##   M1   M2   M3 
+## 0.31 0.24 0.13</code></pre>
+<p>M1 leaves a lag-1 residual correlation of 0.31: leks that were above expectation one year tend to be above it the next. M3 removes most of that (0.13).</p>
+</div>
+<div id="demo-forecast-test" class="section level2">
+<h2>Bonus: testing the candidates by forecasting</h2>
+<p><a href="#demo-compare">AIC</a> ranks the candidates by fit to the data in hand. The agency's second question is a forecast, so the more direct test is to forecast. Fit each model to the years through 2018 and predict the 2019 counts; then fit through 2019 and predict 2020; and so on, seven forecasts in all. <code>extra_time</code> tells <code>sdmTMB</code> to carry the fields forward into a year with no data. This is the time-series counterpart of <a href="Week14_SpatialRegression.html#demo-compare">holding out spatial blocks</a>: cross-validation with random folds would let each model fill in a missing lek-year from the years on either side, which is a much easier job than forecasting.</p>
+<pre class="r"><code>forecast_one &lt;- function(origin) {
+  train &lt;- lk[lk$year &lt;= origin, ]
+  test &lt;- lk[lk$year == origin + 1, ]
+  fits &lt;- list(M0 = sdmTMB(males ~ sage_c + precip_z, data = train, family = nbinom2(), spatial = &quot;off&quot;),
+               M1 = fit_st(&quot;off&quot;, data = train, extra_time = origin + 1),
+               M2 = fit_st(&quot;iid&quot;, data = train, extra_time = origin + 1),
+               M3 = fit_st(&quot;ar1&quot;, data = train, extra_time = origin + 1),
+               M4 = fit_st(&quot;rw&quot;, data = train, extra_time = origin + 1))
+  sapply(fits, function(f) mean(abs(test$males - exp(predict(f, newdata = test)$est))))
+}
+forecast_err &lt;- t(sapply(2018:2024, forecast_one))
+rownames(forecast_err) &lt;- 2019:2025
+round(rbind(forecast_err, mean = colMeans(forecast_err)), 1)      # mean absolute error, males per lek</code></pre>
+<pre><code>##        M0   M1   M2   M3   M4
+## 2019 43.4 32.9 33.4 31.4 30.7
+## 2020 39.2 29.0 29.2 27.8 29.0
+## 2021 21.8 17.5 16.8 20.4 22.7
+## 2022 32.4 25.9 23.8 18.5 19.1
+## 2023 18.0 14.7 14.3 11.7 11.5
+## 2024 28.0 21.2 19.9 18.4 18.9
+## 2025 14.5 10.0 10.1 12.3 13.1
+## mean 28.2 21.6 21.1 20.1 20.7</code></pre>
+<p>Averaged over the seven forecasts, M3 has the smallest error (20.1 males per lek, against 28.2 for M0), in agreement with AIC. The margins among M1 to M4 are much smaller than AIC's, though, and M3 has the smallest error in only 3 of the seven years. Most of the gain over M0 comes from the permanent field <span class="math inline">\(\omega_s\)</span>: knowing which leks are always large is worth more to a forecast than knowing which were above expectation last year.<a href="#fn20" class="footnoteRef" id="fnref20"><sup>20</sup></a></p>
+<blockquote>
+<p><strong>Question:</strong> M3 and M4 differ in one assumption: whether a local departure eventually fades (<span class="math inline">\(\rho &lt; 1\)</span>) or persists indefinitely (<span class="math inline">\(\rho = 1\)</span>). For a one-year forecast they perform about the same. Would you expect that to hold for a ten-year forecast? What would each model say about a lek that is far below expectation today?</p>
+</blockquote>
 </div>
 </div>
 <div id="occupancy" class="section level1">
 <h1>Dynamic occupancy</h1>
-<p>The hidden state doesn't have to be a number. For many species the question is whether a site is occupied at all, and the state is 1 or 0. A <strong>dynamic occupancy model</strong> has the same two layers as the state-space model above: a state equation (sites go extinct and get recolonized) and an observation equation (an occupied site can be missed). The Kalman filter doesn't apply to a 0/1 state, but an algorithm with the same predict-and-update rhythm does.</p>
+<p>The hidden state doesn't have to be a number. For many species the question is whether a site is occupied at all, and the state is 1 or 0. A <strong>dynamic occupancy model</strong> has the same two layers as the state-space model above: a state equation (sites go extinct and get recolonized) and an observation equation (an occupied site can be missed). The Kalman filter doesn't apply to a 0/1 state, but we can still use an algorithm with the same 'predict-and-update' rhythm.</p>
 <div id="occ-model" class="section level2">
 <h2>1. A hidden state that is 0 or 1</h2>
 <p>American pikas live in talus (rock piles) and tolerate heat poorly. A monitoring program visits 100 talus patches three times each summer for eight years and records whether pikas were detected on each visit (seen, heard, or fresh hay piles found).</p>
@@ -1365,7 +1472,7 @@ head(pikas, 3)</code></pre>
 ## 1  T001   2468 2018   1.03      0      0      1             1
 ## 2  T002   3108 2018   1.03      1      0      1             1
 ## 3  T003   2685 2018   1.03      1      1      1             1</code></pre>
-<p><code>temp_z</code> is that summer's mean temperature in SD units, the same for every patch in a year: a covariate that varies in time.<a href="#fn18" class="footnoteRef" id="fnref18"><sup>18</sup></a> The program's question: <strong>do hot summers raise the chance that a patch loses its pikas?</strong></p>
+<p><code>temp_z</code> is that summer's mean temperature in SD units, the same for every patch in a year: a covariate that varies in time.<a href="#fn21" class="footnoteRef" id="fnref21"><sup>21</sup></a> The program's question: <strong>do hot summers raise the chance that a patch loses its pikas?</strong></p>
 <p>The model, for patch <span class="math inline">\(i\)</span> in year <span class="math inline">\(t\)</span> with true state <span class="math inline">\(z_{i,t}\)</span>:</p>
 <p><span class="math display">\[\begin{aligned}
 \text{first year:} \quad &amp; z_{i,1} \sim \text{Bernoulli}(\psi_i),
@@ -1376,7 +1483,7 @@ head(pikas, 3)</code></pre>
   &amp; \text{logit}\,\varepsilon_t = e_0 + e_1\,\text{temp}_t\\
 \text{observation:} \quad &amp; y_{i,t,k} \sim \text{Bernoulli}(p\,z_{i,t})
 \end{aligned}\]</span></p>
-<p>An occupied patch goes extinct with probability <span class="math inline">\(\varepsilon_t\)</span>, which depends on that summer's temperature; an empty one is colonized with probability <span class="math inline">\(\gamma\)</span>; and each visit to an occupied patch detects pikas with probability <span class="math inline">\(p\)</span>. An empty patch never produces a detection.<a href="#fn19" class="footnoteRef" id="fnref19"><sup>19</sup></a> The temperature covariate is in the state equation, like precipitation in the <a href="#covariate-place">grouse model</a>.</p>
+<p>An occupied patch goes extinct with probability <span class="math inline">\(\varepsilon_t\)</span>, which depends on that summer's temperature; an empty one is colonized with probability <span class="math inline">\(\gamma\)</span>; and each visit to an occupied patch detects pikas with probability <span class="math inline">\(p\)</span>. An empty patch never produces a detection.<a href="#fn22" class="footnoteRef" id="fnref22"><sup>22</sup></a> The temperature covariate is in the state equation, like precipitation in the <a href="#covariate-place">grouse model</a>.</p>
 <pre class="r"><code>years &lt;- sort(unique(pikas$year))
 n_yr &lt;- length(years)
 n_patch &lt;- length(unique(pikas$patch))
@@ -1388,7 +1495,7 @@ rbind(temp = temp, detected = colMeans(det &gt; 0))                             
 <pre><code>##          [,1]  [,2] [,3]  [,4]  [,5]  [,6]  [,7] [,8]
 ## temp     1.03 -0.39 0.60 -1.25 -0.95 -0.06 -0.60 1.62
 ## detected 0.52  0.46 0.44  0.37  0.52  0.50  0.46 0.46</code></pre>
-<p>The share of patches with at least one detection is the &quot;naive&quot; occupancy. It tends to understate the truth, because a patch with three misses looks the same as an empty one.</p>
+<p>The share of patches with at least one detection is the &quot;naive&quot; occupancy. It tends to understate the truth, because a patch with three misses looks the same as an empty one (a <a href="#occ-trajectory">bonus section</a> plots it against the model's estimate).</p>
 </div>
 <div id="forward" class="section level2">
 <h2>2. The likelihood by matrix multiplication</h2>
@@ -1464,20 +1571,6 @@ nll_occ &lt;- function(par) {
   -sum(sapply(seq_len(n_patch), function(i) log(patch_lik(det[i, ], psi[i], gam, eps, p))))
 }
 fit_occ &lt;- optim(c(0, 0, -2, -1, 0, 0), nll_occ, method = &quot;BFGS&quot;, hessian = TRUE)</code></pre>
-<p>The <code>unmarked</code> package's <code>colext()</code> fits the same model. It wants the detections as one wide matrix, with a column per visit:</p>
-<pre class="r"><code>library(unmarked)
-y_wide &lt;- matrix(NA, n_patch, 3 * n_yr)
-for (t in seq_len(n_yr)) {
-  y_wide[, 3 * (t - 1) + 1:3] &lt;- as.matrix(pikas[pikas$year == years[t], c(&quot;visit1&quot;, &quot;visit2&quot;, &quot;visit3&quot;)])
-}
-umf &lt;- unmarkedMultFrame(y = y_wide, siteCovs = data.frame(elev_c = elev_c),
-                         yearlySiteCovs = list(temp = matrix(temp, n_patch, n_yr, byrow = TRUE)),
-                         numPrimary = n_yr)
-fit_colext &lt;- colext(psiformula = ~ elev_c, gammaformula = ~ 1, epsilonformula = ~ temp, pformula = ~ 1,
-                     data = umf)
-c(by_hand = -fit_occ$value, colext = as.numeric(logLik(fit_colext)))        # log-likelihoods</code></pre>
-<pre><code>##   by_hand    colext 
-## -1116.686 -1116.688</code></pre>
 <table>
 <thead>
 <tr class="header">
@@ -1526,13 +1619,7 @@ c(by_hand = -fit_occ$value, colext = as.numeric(logLik(fit_colext)))        # lo
 </tr>
 </tbody>
 </table>
-<p>The two log-likelihoods agree. The temperature coefficient is 0.78 (95% interval 0.34 to 1.22): the estimated extinction probability is 0.08 after a summer 1 SD cooler than average, 0.17 after an average one, and 0.30 after one 1 SD hotter. Detection probability per visit is 0.58, so three visits miss an occupied patch with probability <span class="math inline">\((1 - \hat p)^3 =\)</span> 0.08.</p>
-<p>The fitted model also gives the occupancy trajectory. Each year's expected occupancy follows from the last: <span class="math inline">\(\psi_{t+1} = \psi_t (1 - \varepsilon_t) + (1 - \psi_t)\,\gamma\)</span>.</p>
-<pre class="r"><code>psi_hat &lt;- matrix(NA, n_patch, n_yr)
-psi_hat[, 1] &lt;- plogis(fit_occ$par[1] + fit_occ$par[2] * elev_c)
-for (t in 2:n_yr) psi_hat[, t] &lt;- psi_hat[, t - 1] * (1 - eps_hat(temp[t - 1])) + (1 - psi_hat[, t - 1]) * gam_hat</code></pre>
-<p><img src="Week15_DynamicModels_files/figure-html/occupancy-plot-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>If every summer were average, occupancy would settle at <span class="math inline">\(\hat\gamma / (\hat\gamma + \hat\varepsilon) =\)</span> 0.46. If every summer were 1 SD hotter it would settle at 0.32.</p>
+<p>The <code>unmarked</code> package's <code>colext()</code> function fits this model without a hand-written likelihood, and a <a href="#occ-unmarked">bonus section</a> shows that the two give the same answer. The temperature coefficient is 0.78 (95% interval 0.34 to 1.22): the estimated extinction probability is 0.08 after a summer 1 SD cooler than average, 0.17 after an average one, and 0.30 after one 1 SD hotter. Detection probability per visit is 0.58, so three visits miss an occupied patch with probability <span class="math inline">\((1 - \hat p)^3 =\)</span> 0.08.</p>
 <blockquote>
 <p><strong>Question:</strong> A patch had detections in 2019 and in 2021, and none on three visits in 2020. Either pikas were there in 2020 and were missed three times, or the patch went extinct and was recolonized. Using <span class="math inline">\(\hat\varepsilon =\)</span> 0.17 (average summers), <span class="math inline">\(\hat\gamma =\)</span> 0.15, and <span class="math inline">\(\hat p =\)</span> 0.58, which is more probable, and by how much?</p>
 </blockquote>
@@ -1540,8 +1627,35 @@ for (t in 2:n_yr) psi_hat[, t] &lt;- psi_hat[, t - 1] * (1 - eps_hat(temp[t - 1]
 <div id="occ-discussion" class="section level2">
 <h2>Discussion</h2>
 <blockquote>
-<p><strong>Discussion:</strong> Line up the grouse state-space model and the pika occupancy model: what plays the part of the state, the process noise, the observation noise, and the covariate in each? The grouse model struggled to separate process from observation noise. The pika model estimated detection probability with a small standard error. What does the pika design have that the grouse series lacked?</p>
+<p><strong>Discussion:</strong> Line up the grouse state-space model and the pika occupancy model: what plays the part of the state, the process error, the observation error, and the covariate in each? The grouse model struggled to separate process from observation error. The pika model estimated detection probability with a small standard error. What does the pika design have that the grouse series lacked?</p>
 </blockquote>
+</div>
+<div id="occ-unmarked" class="section level2">
+<h2>Bonus: the same model in the unmarked package</h2>
+<p>The <code>unmarked</code> package's <code>colext()</code> fits the same model. It wants the detections as one wide matrix, with a column per visit:</p>
+<pre class="r"><code>library(unmarked)
+y_wide &lt;- matrix(NA, n_patch, 3 * n_yr)
+for (t in seq_len(n_yr)) {
+  y_wide[, 3 * (t - 1) + 1:3] &lt;- as.matrix(pikas[pikas$year == years[t], c(&quot;visit1&quot;, &quot;visit2&quot;, &quot;visit3&quot;)])
+}
+umf &lt;- unmarkedMultFrame(y = y_wide, siteCovs = data.frame(elev_c = elev_c),
+                         yearlySiteCovs = list(temp = matrix(temp, n_patch, n_yr, byrow = TRUE)),
+                         numPrimary = n_yr)
+fit_colext &lt;- colext(psiformula = ~ elev_c, gammaformula = ~ 1, epsilonformula = ~ temp, pformula = ~ 1,
+                     data = umf)
+c(by_hand = -fit_occ$value, colext = as.numeric(logLik(fit_colext)))        # log-likelihoods</code></pre>
+<pre><code>##   by_hand    colext 
+## -1116.686 -1116.688</code></pre>
+<p>The two log-likelihoods agree, so <code>colext()</code> is running the same forward algorithm.</p>
+</div>
+<div id="occ-trajectory" class="section level2">
+<h2>Bonus: the occupancy trajectory</h2>
+<p>The fitted model also gives the occupancy trajectory, which can be set against the <a href="#occ-model">naive occupancy</a> from the raw detections. Each year's expected occupancy follows from the last: <span class="math inline">\(\psi_{t+1} = \psi_t (1 - \varepsilon_t) + (1 - \psi_t)\,\gamma\)</span>.</p>
+<pre class="r"><code>psi_hat &lt;- matrix(NA, n_patch, n_yr)
+psi_hat[, 1] &lt;- plogis(fit_occ$par[1] + fit_occ$par[2] * elev_c)
+for (t in 2:n_yr) psi_hat[, t] &lt;- psi_hat[, t - 1] * (1 - eps_hat(temp[t - 1])) + (1 - psi_hat[, t - 1]) * gam_hat</code></pre>
+<p><img src="Week15_DynamicModels_files/figure-html/occupancy-plot-1.png" width="672" style="display: block; margin: auto;" /></p>
+<p>If every summer were average, occupancy would settle at <span class="math inline">\(\hat\gamma / (\hat\gamma + \hat\varepsilon) =\)</span> 0.46. If every summer were 1 SD hotter it would settle at 0.32.</p>
 </div>
 <div id="hmm" class="section level2">
 <h2>Bonus: more hidden-state models</h2>
@@ -1558,25 +1672,28 @@ for (t in 2:n_yr) psi_hat[, t] &lt;- psi_hat[, t - 1] * (1 - eps_hat(temp[t - 1]
 <div class="footnotes">
 <hr />
 <ol>
-<li id="fn1"><p>Bolker's chapter is from 2008. Its framing (process error, observation error, and what happens when you ignore one) is still the right one, and this page follows it. The fitting tools have changed: SIMEX and the extended Kalman filter have mostly given way to software that integrates over the hidden states directly (<code>TMB</code>, Stan). For an up-to-date review with code, see Auger-Méthé et al. (2021, &quot;A guide to state-space modeling of ecological time series,&quot; <em>Ecological Monographs</em> 91: e01470).<a href="#fnref1">↩</a></p></li>
-<li id="fn2"><p>Wet springs mean more forbs and insects for chicks. Males first show up on leks the spring after they hatch, so last year's precipitation is the one that should matter for this year's count. The data are simulated, so the true parameter values are known; the script is <a href="rcode/sim_Week15_grouse.R">sim_Week15_grouse.R</a>, and <code>log_true</code> is the true log population size, which a real survey would not have.<a href="#fnref2">↩</a></p></li>
-<li id="fn3"><p>The Gompertz model's growth rate falls with <span class="math inline">\(\log N\)</span>; the Ricker model's falls with <span class="math inline">\(N\)</span> itself. Gompertz is the usual starting point for time-series work because it is linear on the log scale, which is what makes the <a href="#kalman">Kalman filter</a> below available (Dennis et al. 2006, <em>Ecological Monographs</em> 76: 323-341). With a different growth function the model is no longer linear and needs the <a href="#ssm-laplace">general-purpose method</a>.<a href="#fnref3">↩</a></p></li>
-<li id="fn4"><p>The <a href="Week5_SimulatingData.html#process-obs">Week 5 page</a> compared the two kinds of noise for a population with a steady trend and no density dependence. Process noise there accumulated without limit. Density dependence changes that: with <span class="math inline">\(b &lt; 1\)</span> the population keeps getting pulled back, so process noise accumulates only up to a point.<a href="#fnref4">↩</a></p></li>
-<li id="fn5"><p>Something has to be assumed about the population before the first count. Here it is that the population had been fluctuating around its equilibrium, so the state before year 1 has mean <span class="math inline">\(a/(1-b)\)</span> and variance <span class="math inline">\(\sigma_p^2/(1-b^2)\)</span> (the &quot;stationary&quot; assumption, which needs <span class="math inline">\(|b| &lt; 1\)</span>). The alternatives are to estimate the starting state as one more parameter, or to give it a very wide prior. The choice matters most for short series.<a href="#fnref5">↩</a></p></li>
-<li id="fn6"><p>Without the covariate, <code>glmmTMB</code> fits this model as <code>glmmTMB(y ~ 1 + ar1(year_f + 0 | pop))</code>: an AR(1) random effect plus the residual. With a covariate in the formula, though, <code>y ~ w + ar1(...)</code> is a different model, a regression with AR(1) errors, in which the covariate moves that year's mean only and the effect is <em>not</em> carried forward. The distinction is the one between <a href="Week12_MixedModels.html#lagged-response">AR errors and a lagged response</a>.<a href="#fnref6">↩</a></p></li>
-<li id="fn7"><p>Intervals come from the Hessian on the scale <code>optim()</code> worked on (logit for <span class="math inline">\(b\)</span>, log for the SDs), back-transformed. They are rough for the two SDs, whose likelihood surface is far from quadratic (<a href="#identifiability">section 5</a>).<a href="#fnref7">↩</a></p></li>
-<li id="fn8"><p><code>RTMB</code> (Kristensen) lets you write the function in plain R; <code>TMB</code> itself (Kristensen et al. 2016, <em>Journal of Statistical Software</em> 70(5)) requires C++. Both get exact gradients by automatic differentiation, which is why <code>nlminb()</code> is handed <code>obj$gr</code>. The same function can be passed to <code>tmbstan</code> to sample the posterior with Stan instead of maximizing; a Bayesian fit samples the states along with the parameters, as in the <a href="Week13_HierarchicalModelsAndGAMs.html#stan-plain">Week 13 random-slope model</a>. Other routes to the same model: <code>MARSS</code> (Holmes et al. 2012, <em>R Journal</em> 4: 11-19), which fits linear Normal state-space models for many populations at once, and <code>mvgam</code> (Clark and Wells 2023, <em>Methods in Ecology and Evolution</em> 14: 771-784), which combines state-space dynamics with the <a href="Week13_HierarchicalModelsAndGAMs.html#gams">smooths of Week 13</a>.<a href="#fnref8">↩</a></p></li>
-<li id="fn9"><p>These bands treat the estimated parameters as known. They leave out the uncertainty in <span class="math inline">\(b\)</span>, which is large here and matters most for how fast the forecast returns to equilibrium. To include it, draw parameter sets from their estimated sampling distribution and forecast from each, or fit the model as a Bayesian one and forecast from each posterior draw.<a href="#fnref9">↩</a></p></li>
-<li id="fn10"><p>The bias is the regression-dilution or errors-in-variables problem. For density dependence see Freckleton et al. (2006, <em>Journal of Animal Ecology</em> 75: 837-851) and Knape (2008, <em>Ecology</em> 89: 2994-3000). Bolker's section 11.5 describes SIMEX, a correction that works when the observation variance is known from other data.<a href="#fnref10">↩</a></p></li>
-<li id="fn11"><p>Auger-Méthé et al. (2016, &quot;State-space models' dirty little secrets,&quot; <em>Scientific Reports</em> 6: 26677) document this for even the simplest linear Normal models. It is the same flat-surface problem as estimating <a href="Week12_MixedModels.html#harder">a variance among four stands</a>.<a href="#fnref11">↩</a></p></li>
-<li id="fn12"><p>Kalman published the filter in 1960 for tracking and navigation; it was used to estimate spacecraft position in the Apollo program. The smoothed estimates in <a href="#smoothing">section 4</a> come from a second pass that runs backward through the series (the Rauch-Tung-Striebel smoother), which the Laplace approximation reproduces without being asked.<a href="#fnref12">↩</a></p></li>
-<li id="fn13"><p>Simulated; the script is <a href="rcode/sim_Week15_leks.R">sim_Week15_leks.R</a>. <code>eps_true</code> is the true value of the year-to-year field at each lek, kept for checking.<a href="#fnref13">↩</a></p></li>
-<li id="fn14"><p><code>sdmTMB</code> calls the AR(1) coefficient <code>rho</code> (it is <span class="math inline">\(\phi\)</span> on the <a href="Week12_MixedModels.html#ar1">Week 12 page</a>) and uses <code>phi</code> for the negative binomial's size parameter. Its <code>sigma_O</code> is <span class="math inline">\(\sigma_s\)</span> and <code>sigma_E</code> is <span class="math inline">\(\sigma_{st}\)</span>.<a href="#fnref14">↩</a></p></li>
-<li id="fn15"><p>To let a covariate's effect persist in a model of this form, add lagged copies of the covariate (<code>precip_lag1</code>, <code>precip_lag2</code>) as predictors, or fit a model with the covariate inside the state equation (<code>RTMB</code>, or the <code>tinyVAST</code> package's time-series terms).<a href="#fnref15">↩</a></p></li>
-<li id="fn16"><p>This scheme is sometimes called leave-future-out cross-validation; <code>sdmTMB_cv()</code> can do it when given fold ids that follow time. The held-out years use their observed precipitation, which is fair, since <code>precip_z</code> is the previous spring's value and is known before the count.<a href="#fnref16">↩</a></p></li>
-<li id="fn17"><p>The 2026 count depends on spring 2025 precipitation, which the agency would already have. It isn't in this data set, so both forecast years use scenarios.<a href="#fnref17">↩</a></p></li>
-<li id="fn18"><p>Simulated; the script is <a href="rcode/sim_Week15_pikas.R">sim_Week15_pikas.R</a>, and <code>occupied_true</code> is the true state. The model is from MacKenzie et al. (2003, <em>Ecology</em> 84: 2200-2207).<a href="#fnref18">↩</a></p></li>
-<li id="fn19"><p>So the model assumes no false positives, and that a patch's state doesn't change between visits within a summer (the &quot;closure&quot; assumption). Old hay piles mistaken for fresh ones would violate the first.<a href="#fnref19">↩</a></p></li>
+<li id="fn1"><p>Bolker's chapter is from 2008. Its framing (process error, observation error, and what happens when you ignore one) is still absolutely relevant. The fitting tools have changed: SIMEX and the extended Kalman filter have mostly given way to software that integrates over the hidden states directly (<code>TMB</code>, Stan). For an up-to-date review with code, see Auger-Méthé et al. (2021, &quot;A guide to state-space modeling of ecological time series,&quot; <em>Ecological Monographs</em> 91: e01470).<a href="#fnref1">↩</a></p></li>
+<li id="fn2"><p>&quot;Error&quot; and &quot;noise&quot; mean the same thing here. Bolker and most of the ecological literature say process and observation <em>error</em>; the engineering and time-series literature says <em>noise</em>.<a href="#fnref2">↩</a></p></li>
+<li id="fn3"><p>If counts were exact (<span class="math inline">\(\sigma_o = 0\)</span>), the count would equal the state and model 3 would be model 2. Models 1 and 2 are the same model when there is no covariate, and differ when there is one; see <a href="Week12_MixedModels.html#lagged-response">AR errors or a lagged response?</a> on the Week 12 page. Model 1 can be given a separate measurement error too (an independent residual added to the AR(1) error, the &quot;nugget&quot; of <a href="Week14_SpatialRegression.html#variogram">Week 14</a>). The covariate's effect still lasts one year in that model, which is the difference that matters most for the questions below.<a href="#fnref3">↩</a></p></li>
+<li id="fn4"><p>Wet springs mean more forbs and insects for chicks. Males first show up on leks the spring after they hatch, so last year's precipitation is the one that should matter for this year's count. The data are simulated, so the true parameter values are known; the script is <a href="rcode/sim_Week15_grouse.R">sim_Week15_grouse.R</a>, and <code>log_true</code> is the true log population size, which a real survey would not have.<a href="#fnref4">↩</a></p></li>
+<li id="fn5"><p>The Gompertz model's growth rate falls with <span class="math inline">\(\log N\)</span>; the Ricker model's falls with <span class="math inline">\(N\)</span> itself. Gompertz is the usual starting point for time-series work because it is linear on the log scale, which is what makes the <a href="#kalman">Kalman filter</a> below available (Dennis et al. 2006, <em>Ecological Monographs</em> 76: 323-341). With a different growth function the model is no longer linear and needs the <a href="#ssm-laplace">general-purpose method</a>.<a href="#fnref5">↩</a></p></li>
+<li id="fn6"><p>The <a href="Week5_SimulatingData.html#process-obs">Week 5 page</a> compared the two kinds of error for a population with a steady trend and no density dependence. Process error there accumulated without limit. Density dependence changes that: with <span class="math inline">\(b &lt; 1\)</span> the population keeps getting pulled back, so process error accumulates only up to a point.<a href="#fnref6">↩</a></p></li>
+<li id="fn7"><p>How strong density dependence is, and what form it takes, is one of the oldest arguments in ecology. In the 1950s Nicholson held that populations are regulated by their own density, while Andrewartha and Birch held that weather and other density-independent factors do most of the work. The modern version is fought over time series. Brook and Bradshaw (<a href="https://doi.org/10.1890/0012-9658%282006%2987%5B1445:SOEFDD%5D2.0.CO;2">2006</a>, <em>Ecology</em> 87: 1445-1451) found evidence of density dependence in most of 1198 species' series. Sibly et al. (<a href="https://doi.org/10.1126/science.1110760">2005</a>, <em>Science</em> 309: 607-610) fit a model with a flexible shape to thousands of series and concluded that growth rates usually fall fastest at low density. Both conclusions were then questioned on the grounds this page is about. Clark et al. (<a href="https://doi.org/10.1111/j.2041-210X.2010.00029.x">2010</a>, <em>Methods in Ecology and Evolution</em> 1: 253-262) showed that the shape parameter can't be estimated reliably from typical census data. Freckleton et al. (<a href="https://doi.org/10.1111/j.1365-2656.2006.01121.x">2006</a>, <em>Journal of Animal Ecology</em> 75: 837-851) showed that counting error by itself produces apparent density dependence, and Knape and de Valpine (<a href="https://doi.org/10.1111/j.1461-0248.2011.01702.x">2012</a>, <em>Ecology Letters</em> 15: 17-23) refit the same global database with state-space models and found much weaker evidence once uncertainty in the counts was allowed for.<a href="#fnref7">↩</a></p></li>
+<li id="fn8"><p>Intervals come from the Hessian on the scale <code>optim()</code> worked on (logit for <span class="math inline">\(b\)</span>, log for the SDs), back-transformed. They are rough for the two SDs, whose likelihood surface is far from quadratic (<a href="#identifiability">section 5</a>).<a href="#fnref8">↩</a></p></li>
+<li id="fn9"><p><code>RTMB</code> (Kristensen) lets you write the function in plain R; <code>TMB</code> itself (Kristensen et al. 2016, <em>Journal of Statistical Software</em> 70(5)) requires C++. Both get exact gradients by automatic differentiation, which is why <code>nlminb()</code> is handed <code>obj$gr</code>. The same function can be passed to <code>tmbstan</code> to sample the posterior with Stan instead of maximizing; a Bayesian fit samples the states along with the parameters, as in the <a href="Week13_HierarchicalModelsAndGAMs.html#stan-plain">Week 13 random-slope model</a>. Other routes to the same model: <code>MARSS</code> (Holmes et al. 2012, <em>R Journal</em> 4: 11-19), which fits linear Normal state-space models for many populations at once, and <code>mvgam</code> (Clark and Wells 2023, <em>Methods in Ecology and Evolution</em> 14: 771-784), which combines state-space dynamics with the <a href="Week13_HierarchicalModelsAndGAMs.html#gams">smooths of Week 13</a>.<a href="#fnref9">↩</a></p></li>
+<li id="fn10"><p>These bands treat the estimated parameters as known. They leave out the uncertainty in <span class="math inline">\(b\)</span>, which is large here and matters most for how fast the forecast returns to equilibrium. To include it, draw parameter sets from their estimated sampling distribution and forecast from each, or fit the model as a Bayesian one and forecast from each posterior draw.<a href="#fnref10">↩</a></p></li>
+<li id="fn11"><p>The bias is the regression-dilution or errors-in-variables problem. For density dependence see Freckleton et al. (2006, <em>Journal of Animal Ecology</em> 75: 837-851) and Knape (2008, <em>Ecology</em> 89: 2994-3000). Bolker's section 11.5 describes SIMEX, a correction that works when the observation variance is known from other data.<a href="#fnref11">↩</a></p></li>
+<li id="fn12"><p>Auger-Méthé et al. (2016, &quot;State-space models' dirty little secrets,&quot; <em>Scientific Reports</em> 6: 26677) document this for even the simplest linear Normal models. It is the same flat-surface problem as estimating <a href="Week12_MixedModels.html#harder">a variance among four stands</a>.<a href="#fnref12">↩</a></p></li>
+<li id="fn13"><p>Something has to be assumed about the population before the first count. Here it is that the population had been fluctuating around its equilibrium, so the state before year 1 has mean <span class="math inline">\(a/(1-b)\)</span> and variance <span class="math inline">\(\sigma_p^2/(1-b^2)\)</span> (the &quot;stationary&quot; assumption, which needs <span class="math inline">\(|b| &lt; 1\)</span>). The alternatives are to estimate the starting state as one more parameter, or to give it a very wide prior. The choice matters most for short series.<a href="#fnref13">↩</a></p></li>
+<li id="fn14"><p>What <code>glmmTMB</code> can and can't do here, taking the <a href="#vs-ar1">three models</a> in turn. <em>AR(1) errors:</em> yes. Without a covariate, <code>glmmTMB(y ~ 1 + ar1(year_f + 0 | pop))</code> (an AR(1) random effect plus the residual) is this state-space model and gives the same likelihood. Add a covariate, <code>y ~ w + ar1(...)</code>, and it is regression with AR(1) errors: the covariate moves that year's mean only and its effect is <em>not</em> carried forward. <em>Lagged response:</em> yes, by putting last year's observed count in the formula as a predictor, <code>y ~ y_lag + w</code>. That is the one-step-ahead fit of <a href="#one-noise">section 2</a>, the same as <code>lm()</code>, so it carries the covariate forward but has no observation error. <em>The state-space model with a covariate:</em> no. Its mean depends on last year's <em>hidden</em> state, which is not a column of the data, and a formula has no way to say that. Written out, the covariate's effect on the mean is <span class="math inline">\(c\,(w_t + b\,w_{t-1} + b^2 w_{t-2} + \dots)\)</span>, with the same <span class="math inline">\(b\)</span> that sets the AR(1) correlation, and <code>glmmTMB</code> can't tie a coefficient to a correlation parameter. Adding lagged covariates with free coefficients (<code>y ~ w + w_lag1 + w_lag2 + ar1(...)</code>) approximates it. Fitting it exactly takes the Kalman filter or <code>RTMB</code>. See also <a href="Week12_MixedModels.html#lagged-response">AR errors or a lagged response?</a> on the Week 12 page.<a href="#fnref14">↩</a></p></li>
+<li id="fn15"><p>Kalman published the filter in 1960 for tracking and navigation; it was used to estimate spacecraft position in the Apollo program. The smoothed estimates in <a href="#smoothing">section 4</a> come from a second pass that runs backward through the series (the Rauch-Tung-Striebel smoother), which the Laplace approximation reproduces naturally.<a href="#fnref15">↩</a></p></li>
+<li id="fn16"><p>Simulated; the script is <a href="rcode/sim_Week15_leks.R">sim_Week15_leks.R</a>. <code>eps_true</code> is the true value of the year-to-year field at each lek, kept for checking.<a href="#fnref16">↩</a></p></li>
+<li id="fn17"><p><code>sdmTMB</code> calls the AR(1) coefficient <code>rho</code> (it is <span class="math inline">\(\phi\)</span> on the <a href="Week12_MixedModels.html#ar1">Week 12 page</a>) and uses <code>phi</code> for the negative binomial's size parameter. Its <code>sigma_O</code> is <span class="math inline">\(\sigma_s\)</span> and <code>sigma_E</code> is <span class="math inline">\(\sigma_{st}\)</span>.<a href="#fnref17">↩</a></p></li>
+<li id="fn18"><p>To let a covariate's effect persist in a model of this form, add lagged copies of the covariate (<code>precip_lag1</code>, <code>precip_lag2</code>) as predictors, or fit a model with the covariate inside the state equation (<code>RTMB</code>, or the <code>tinyVAST</code> package's time-series terms).<a href="#fnref18">↩</a></p></li>
+<li id="fn19"><p>The 2026 count depends on spring 2025 precipitation, which the agency would already have. It isn't in this data set, so both forecast years use scenarios.<a href="#fnref19">↩</a></p></li>
+<li id="fn20"><p>This scheme is sometimes called leave-future-out cross-validation; <code>sdmTMB_cv()</code> can do it when given fold ids that follow time. The held-out years use their observed precipitation, which is fair, since <code>precip_z</code> is the previous spring's value and is known before the count.<a href="#fnref20">↩</a></p></li>
+<li id="fn21"><p>Simulated; the script is <a href="rcode/sim_Week15_pikas.R">sim_Week15_pikas.R</a>, and <code>occupied_true</code> is the true state. The model is from MacKenzie et al. (2003, <em>Ecology</em> 84: 2200-2207).<a href="#fnref21">↩</a></p></li>
+<li id="fn22"><p>So the model assumes no false positives, and that a patch's state doesn't change between visits within a summer (the &quot;closure&quot; assumption). Old hay piles mistaken for fresh ones would violate the first.<a href="#fnref22">↩</a></p></li>
 </ol>
 </div>
 

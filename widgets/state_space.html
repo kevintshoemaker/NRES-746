@@ -5,6 +5,10 @@
 .w746ss .row label{color:var(--ink2);font-size:15px;margin:0;font-weight:400;min-width:230px}
 .w746ss .row input[type=range]{flex:1;min-width:160px}
 .w746ss .row output{font-weight:600;min-width:52px;text-align:right}
+.w746ss .row.ends{margin-top:-8px;font-size:12px;color:var(--ink2)}
+.w746ss .row.ends .sp{min-width:230px}
+.w746ss .row.ends .cap{flex:1;min-width:160px;display:flex;justify-content:space-between}
+.w746ss .row.ends .op{min-width:52px}
 .w746ss .row label.chk{min-width:0;color:var(--ink);cursor:pointer}
 .w746ss button{font-size:14px;padding:4px 12px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
 .w746ss button:hover{background:#eee}
@@ -15,9 +19,10 @@
 .w746ss canvas{width:100%;height:auto;display:block}
 @media (max-width:600px){.w746ss .cards{grid-template-columns:1fr}}
 </style>
-<div class="row"><label for="ssw-b">Density dependence, b</label><input type="range" id="ssw-b" min="0.3" max="0.98" step="0.01" value="0.7"><output id="ssw-b-o"></output></div>
-<div class="row"><label for="ssw-sp">Process noise SD, &sigma;<sub>p</sub></label><input type="range" id="ssw-sp" min="0" max="0.4" step="0.01" value="0.15"><output id="ssw-sp-o"></output></div>
-<div class="row"><label for="ssw-so">Observation noise SD, &sigma;<sub>o</sub></label><input type="range" id="ssw-so" min="0" max="0.4" step="0.01" value="0.2"><output id="ssw-so-o"></output></div>
+<div class="row"><label for="ssw-b">Carry-over from last year, b</label><input type="range" id="ssw-b" min="0.3" max="1" step="0.01" value="0.7"><output id="ssw-b-o"></output></div>
+<div class="row ends"><span class="sp"></span><span class="cap"><span>strong density dependence</span><span>none (random walk)</span></span><span class="op"></span></div>
+<div class="row"><label for="ssw-sp">Process error SD, &sigma;<sub>p</sub></label><input type="range" id="ssw-sp" min="0" max="0.4" step="0.01" value="0.15"><output id="ssw-sp-o"></output></div>
+<div class="row"><label for="ssw-so">Observation error SD, &sigma;<sub>o</sub></label><input type="range" id="ssw-so" min="0" max="0.4" step="0.01" value="0.2"><output id="ssw-so-o"></output></div>
 <div class="row"><button id="ssw-new">New series</button>
   <label class="chk"><input type="checkbox" id="ssw-filt"> Show the filter's estimate of the state</label></div>
 <canvas id="ssw-cv" width="760" height="360" role="img" aria-label="A simulated population over 40 years: the true state as a line, the counts as points, and optionally the Kalman filter's estimate with a band."></canvas>
@@ -36,29 +41,40 @@ function draw(){
   const b=+$('b').value,sp=+$('sp').value,so=+$('so').value,a=(1-b)*XEQ;
   $('b-o').textContent=b.toFixed(2);$('sp-o').textContent=sp.toFixed(2);$('so-o').textContent=so.toFixed(2);
   // simulate: the same random draws are rescaled as the sliders move
-  const x=[],y=[];let xp=XEQ+sp/Math.sqrt(1-b*b)*Z0;
+  // starting SD: the stationary value, held at its b = 0.98 level above that (it is infinite at b = 1)
+  const bs=Math.min(b,0.98),sd0=sp/Math.sqrt(1-bs*bs),rw=b>=0.995;
+  const x=[],y=[];let xp=XEQ+sd0*Z0;
   for(let t=0;t<T;t++){xp=a+b*xp+sp*ZP[t];x.push(xp);y.push(xp+so*ZO[t]);}
   // Kalman filter with the true parameter values
-  const mf=[],sf=[];let m=XEQ,P=sp*sp/(1-b*b),K=0;
+  const mf=[],sf=[];let m=XEQ,P=sd0*sd0,K=0;
   for(let t=0;t<T;t++){m=a+b*m;P=b*b*P+sp*sp;K=(P+so*so)>0?P/(P+so*so):0;m=m+K*(y[t]-m);P=(1-K)*P;mf.push(m);sf.push(Math.sqrt(P));}
   // regression slope of y[t] on y[t-1]
   let sx=0,sy=0;for(let t=1;t<T;t++){sx+=y[t-1];sy+=y[t];}
   const mx=sx/(T-1),my=sy/(T-1);let sxy=0,sxx=0;
   for(let t=1;t<T;t++){sxy+=(y[t-1]-mx)*(y[t]-my);sxx+=(y[t-1]-mx)*(y[t-1]-mx);}
-  const slope=sxx>0?sxy/sxx:NaN,vx=sp*sp/(1-b*b),expect=(vx+so*so)>0?b*vx/(vx+so*so):NaN;
-  $('s1').textContent=(isNaN(slope)?'n/a':slope.toFixed(2))+' in this series; '+(isNaN(expect)?'n/a':expect.toFixed(2))+' on average; true b = '+b.toFixed(2);
+  const slope=sxx>0?sxy/sxx:NaN,vx=rw?NaN:sp*sp/(1-b*b),expect=(vx+so*so)>0?b*vx/(vx+so*so):NaN;
+  $('s1').textContent=(isNaN(slope)?'n/a':slope.toFixed(2))+' in this series; '+(rw?'no long-run average (no equilibrium)':(isNaN(expect)?'n/a':expect.toFixed(2))+' on average')+'; true b = '+b.toFixed(2);
   $('s2').textContent=K.toFixed(2)+(K>0.995?'  (counts taken at face value)':K<0.005?'  (counts ignored)':'');
   // plot
   const cv=$('cv'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad={l:54,r:10,t:12,b:38};
-  const lo=Math.log(90),hi=Math.log(1000);
+  // y-axis: 90 to 1000 by default, widened only when the series (or the filter's band) leaves that range
+  let lo=Math.log(90),hi=Math.log(1000);const filt=$('filt').checked;
+  for(let t=0;t<T;t++){
+    lo=Math.min(lo,x[t]-0.1,y[t]-0.1);hi=Math.max(hi,x[t]+0.1,y[t]+0.1);
+    if(filt){lo=Math.min(lo,mf[t]-1.96*sf[t]-0.05);hi=Math.max(hi,mf[t]+1.96*sf[t]+0.05);}
+  }
+  if(hi>Math.log(1000))hi+=0.1*(hi-lo);   // headroom so the legend clears the series
+  const span=(hi-lo)/Math.LN10,mult=span<1.3?[1,2,3,5,8]:span<2.5?[1,2,5]:span<5?[1,3]:[1],ticks=[];
+  for(let k=Math.floor(lo/Math.LN10);k<=Math.ceil(hi/Math.LN10);k++)mult.forEach(m=>{const v=m*Math.pow(10,k);if(Math.log(v)>=lo&&Math.log(v)<=hi)ticks.push(v);});
+  const fmt=v=>v>=1e6?(v/1e6)+'M':v>=1e4?(v/1e3)+'k':v>=1?String(Math.round(v)):String(+v.toPrecision(1));
   const X=t=>pad.l+(t+0.5)/T*(W-pad.l-pad.r),Y=v=>H-pad.b-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(H-pad.t-pad.b);
   ctx.clearRect(0,0,W,H);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#999';ctx.lineWidth=1;ctx.strokeRect(pad.l,pad.t,W-pad.l-pad.r,H-pad.t-pad.b);
   ctx.fillStyle='#666';ctx.font='12px sans-serif';ctx.textAlign='center';
   [0,10,20,30,40].forEach(t=>ctx.fillText(t,pad.l+t/T*(W-pad.l-pad.r),H-pad.b+15));ctx.fillText('Year',(pad.l+W-pad.r)/2,H-6);
-  ctx.textAlign='right';[100,200,300,500,800].forEach(v=>{ctx.fillText(v,pad.l-6,Y(Math.log(v))+4);ctx.strokeStyle='#eee';ctx.beginPath();ctx.moveTo(pad.l,Y(Math.log(v)));ctx.lineTo(W-pad.r,Y(Math.log(v)));ctx.stroke();});
+  ctx.textAlign='right';ticks.forEach(v=>{ctx.fillText(fmt(v),pad.l-6,Y(Math.log(v))+4);ctx.strokeStyle='#eee';ctx.beginPath();ctx.moveTo(pad.l,Y(Math.log(v)));ctx.lineTo(W-pad.r,Y(Math.log(v)));ctx.stroke();});
   ctx.save();ctx.translate(14,(pad.t+H-pad.b)/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText('Males (log scale)',0,0);ctx.restore();
   ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,W-pad.l-pad.r,H-pad.t-pad.b);ctx.clip();
-  ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(pad.l,Y(XEQ));ctx.lineTo(W-pad.r,Y(XEQ));ctx.stroke();ctx.setLineDash([]);
+  if(!rw){ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(pad.l,Y(XEQ));ctx.lineTo(W-pad.r,Y(XEQ));ctx.stroke();ctx.setLineDash([]);}
   if($('filt').checked){
     ctx.fillStyle='rgba(42,120,214,0.18)';ctx.beginPath();
     for(let t=0;t<T;t++){const px=X(t),py=Y(mf[t]+1.96*sf[t]);t?ctx.lineTo(px,py):ctx.moveTo(px,py);}
@@ -72,7 +88,8 @@ function draw(){
   ctx.font='12px sans-serif';ctx.textAlign='left';let lx=pad.l+10,ly=pad.t+16;
   ctx.strokeStyle='#222';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.fillStyle='#222';ctx.fillText('true state',lx+28,ly);
   lx+=100;ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(lx+6,ly-4,3.6,0,2*Math.PI);ctx.fill();ctx.fillStyle='#222';ctx.fillText('count',lx+16,ly);
-  lx+=62;ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.setLineDash([]);ctx.fillText('equilibrium',lx+28,ly);
+  lx+=62;if(rw){ctx.fillStyle='#666';ctx.fillText('no equilibrium at b = 1',lx,ly);ctx.fillStyle='#222';lx+=42;}
+  else{ctx.strokeStyle='#888';ctx.setLineDash([6,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.setLineDash([]);ctx.fillText('equilibrium',lx+28,ly);}
   if($('filt').checked){lx+=104;ctx.strokeStyle='#2a78d6';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(lx,ly-4);ctx.lineTo(lx+22,ly-4);ctx.stroke();ctx.fillText('filter estimate (95% band)',lx+28,ly);}
 }
 ['b','sp','so'].forEach(id=>{$(id).oninput=draw;});$('filt').onchange=draw;$('new').onclick=()=>{sim();draw();};

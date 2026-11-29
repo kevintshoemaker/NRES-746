@@ -6,7 +6,7 @@
 rm(list = ls())
 site <- "https://kevintshoemaker.github.io/NRES-746/data/"
 
-# 1. Two kinds of noise ----------------------------------------------------------------------
+# 1. Two kinds of error ----------------------------------------------------------------------
 
 # one sage-grouse population, spring male counts 1996-2025 (simulated)
 # truth: a = 0.3 * log(300), b = 0.7, c = 0.15, sigma_p = 0.15, sigma_o = 0.20
@@ -14,24 +14,24 @@ grouse <- read.csv(paste0(site, "SageGrouseTrend.csv"))
 head(grouse, 4)
 
 # Gompertz model on the log scale, x = log(N), w = last spring's precipitation (SD units):
-#   state:        x[t] = a + b * x[t-1] + c * w[t] + process noise (SD sigma_p)
-#   observation:  y[t] = x[t] + observation noise (SD sigma_o)
+#   state:        x[t] = a + b * x[t-1] + c * w[t] + process error (SD sigma_p)
+#   observation:  y[t] = x[t] + observation error (SD sigma_o)
 plot(grouse$year, grouse$males, type = "b", pch = 16, xlab = "Year", ylab = "Males counted")
 
 #  [PAUSE] A very wet spring adds 0.3 to x. With b = 0.7, how much is left one year later? Two years?
 #          What is left one year after an observer overcounts by the same amount?
 
-# 2. Fitting with one kind of noise ----------------------------------------------------------
+# 2. Fitting with one kind of error ----------------------------------------------------------
 
 y <- log(grouse$males)
 w <- grouse$precip_z
 n <- length(y)
 
-# process noise only: regress this year's log count on last year's (one-step-ahead fitting)
+# process error only: regress this year's log count on last year's (one-step-ahead fitting)
 fit_proc <- lm(y[-1] ~ y[-n] + w[-1])
 round(summary(fit_proc)$coefficients, 3)
 
-# observation noise only: one deterministic trajectory from x[1] (trajectory matching)
+# observation error only: one deterministic trajectory from x[1] (trajectory matching)
 nll_traj <- function(par) {
   x <- numeric(n)
   x[1] <- par[4]
@@ -46,24 +46,7 @@ round(c(a = fit_traj$par[1], b = fit_traj$par[2], c = fit_traj$par[3], sigma_o =
 
 # 3. The state-space model -------------------------------------------------------------------
 
-# (a) one multivariate Normal: V[s,t] = sigma_p^2 / (1 - b^2) * b^|s-t| + sigma_o^2 * [s = t]
-nll_mvn <- function(par) {
-  a <- par[1]
-  b <- plogis(par[2])          # keeps 0 < b < 1
-  c <- par[3]
-  sigma_p <- exp(par[4])
-  sigma_o <- exp(par[5])
-  mu <- numeric(n)
-  m <- a / (1 - b)
-  for (t in seq_len(n)) mu[t] <- m <- a + b * m + c * w[t]
-  V <- sigma_p^2 / (1 - b^2) * b^abs(outer(1:n, 1:n, "-")) + sigma_o^2 * diag(n)
-  -mvtnorm::dmvnorm(y, mu, V, log = TRUE)
-}
-start <- c(1.7, qlogis(0.7), 0.1, log(0.15), log(0.15))
-fit_mvn <- optim(start, nll_mvn, method = "BFGS")
-fit_mvn$value
-
-# (b) the Kalman filter: predict, score, update, one year at a time
+# (a) the Kalman filter: predict, score, update, one year at a time
 #  d: covariate effect on the observation (0 until section 4)
 kalman <- function(a, b, c, sigma_p, sigma_o, d = 0, y = log(grouse$males), w = grouse$precip_z) {
   n <- length(y)
@@ -86,7 +69,7 @@ kalman <- function(a, b, c, sigma_p, sigma_o, d = 0, y = log(grouse$males), w = 
   list(nll = nll, x_pred = x_pred, P_pred = P_pred, x_filt = x_filt, P_filt = P_filt, K = K)
 }
 nll_ss <- function(par, ...) kalman(par[1], plogis(par[2]), par[3], exp(par[4]), exp(par[5]), ...)$nll
-c(mvn = nll_mvn(start), kalman = nll_ss(start))       # same likelihood, two ways
+start <- c(1.7, qlogis(0.7), 0.1, log(0.15), log(0.15))        # a, logit(b), c, log(sigma_p), log(sigma_o)
 fit_ss <- optim(start, nll_ss, method = "BFGS", hessian = TRUE)
 
 est_ss <- c(a = fit_ss$par[1], b = plogis(fit_ss$par[2]), c = fit_ss$par[3],
@@ -98,10 +81,10 @@ exp(est_ss["a"] / (1 - est_ss["b"]))                  # equilibrium, males
 kf <- kalman(est_ss["a"], est_ss["b"], est_ss["c"], est_ss["sigma_p"], est_ss["sigma_o"])
 kf$K                                                  # weight on each new count
 
-#  [PAUSE] In the widget, raise the observation noise from 0.05 to 0.4 (process noise 0.15).
+#  [PAUSE] In the widget, raise the observation error from 0.05 to 0.4 (process error 0.15).
 #          What happens to the Kalman gain, and to how the filter treats one unusually high count?
 
-# (c) hidden states as random effects: write the joint likelihood, let RTMB integrate the states out
+# (b) hidden states as random effects: write the joint likelihood, let RTMB integrate the states out
 library(RTMB)
 nll_joint <- function(p) {
   b <- plogis(p$logit_b)
@@ -202,7 +185,26 @@ plogis(fit_known$par[2] + c(-1.96, 1.96) * sqrt(diag(solve(fit_known$hessian)))[
 #  [PAUSE] Three fits give b = 0.60, 0.91, and 0.75 (95% interval 0.35 to 0.94). The agency asks how
 #          fast the population recovers from a bad year. What do you tell them?
 
-# Bonus: what observation noise does to the ACF ----------------------------------------------
+# Bonus: the state-space model as one multivariate Normal -------------------------------------
+
+# marginal form: V[s,t] = sigma_p^2 / (1 - b^2) * b^|s-t| + sigma_o^2 * [s = t]
+nll_mvn <- function(par) {
+  a <- par[1]
+  b <- plogis(par[2])          # keeps 0 < b < 1
+  c <- par[3]
+  sigma_p <- exp(par[4])
+  sigma_o <- exp(par[5])
+  mu <- numeric(n)
+  m <- a / (1 - b)
+  for (t in seq_len(n)) mu[t] <- m <- a + b * m + c * w[t]
+  V <- sigma_p^2 / (1 - b^2) * b^abs(outer(1:n, 1:n, "-")) + sigma_o^2 * diag(n)
+  -mvtnorm::dmvnorm(y, mu, V, log = TRUE)
+}
+c(mvn = nll_mvn(start), kalman = nll_ss(start))              # same likelihood at the starting values
+fit_mvn <- optim(start, nll_mvn, method = "BFGS")
+c(mvn = fit_mvn$value, kalman = fit_ss$value)                # and at the maximum
+
+# Bonus: what observation error does to the ACF ----------------------------------------------
 
 par(mfrow = c(1, 2))
 acf(y, lag.max = 10, main = "Grouse log counts: ACF")
@@ -267,41 +269,11 @@ tidy(m3, conf.int = TRUE)
 tidy(m3, "ran_pars", conf.int = TRUE)       # sigma_O = sigma_s, sigma_E = sigma_st, rho = AR(1), phi = NB size
 tidy(m0)                                    # compare the sagebrush SE
 
-# does a lek's residual this year predict its residual next year?
-set.seed(746)
-resid_lag1 <- function(fit) {
-  r <- residuals(fit, type = "mle-mvn")       # randomized quantile residuals, Normal if the model is right
-  o <- order(lk$lek, lk$year)
-  same_lek <- lk$lek[o][-1] == lk$lek[o][-nrow(lk)]
-  cor(r[o][-1][same_lek], r[o][-nrow(lk)][same_lek])
-}
-lag1 <- c(M1 = resid_lag1(m1), M2 = resid_lag1(m2), M3 = resid_lag1(m3))
-round(lag1, 2)                                # lag-1 correlation of residuals within leks
-
 # 4. Compare ---------------------------------------------------------------------------------
 
 aic <- AIC(m0, m1, m2, m3, m4)
 aic$dAIC <- aic$AIC - min(aic$AIC)
 round(aic, 1)
-
-# one-year-ahead forecasts from seven origins (takes a few minutes)
-forecast_one <- function(origin) {
-  train <- lk[lk$year <= origin, ]
-  test <- lk[lk$year == origin + 1, ]
-  fits <- list(M0 = sdmTMB(males ~ sage_c + precip_z, data = train, family = nbinom2(), spatial = "off"),
-               M1 = fit_st("off", data = train, extra_time = origin + 1),
-               M2 = fit_st("iid", data = train, extra_time = origin + 1),
-               M3 = fit_st("ar1", data = train, extra_time = origin + 1),
-               M4 = fit_st("rw", data = train, extra_time = origin + 1))
-  sapply(fits, function(f) mean(abs(test$males - exp(predict(f, newdata = test)$est))))
-}
-forecast_err <- t(sapply(2018:2024, forecast_one))
-rownames(forecast_err) <- 2019:2025
-round(rbind(forecast_err, mean = colMeans(forecast_err)), 1)      # mean absolute error, males per lek
-
-#  [PAUSE] M3 says a local departure fades (rho < 1); M4 says it persists (rho = 1). They forecast one
-#          year about equally well. Would that hold for ten years? What does each say about a lek that
-#          is far below expectation today?
 
 # 5. Fields and forecasts --------------------------------------------------------------------
 
@@ -341,6 +313,40 @@ colnames(fc_tab) <- c("2026 low", "2026 median", "2026 high", "2027 low", "2027 
 round(fc_tab)                                                           # expected district total, males
 
 #  [PAUSE] The 2027 intervals are wider than 2026's. Name two separate reasons.
+
+# Bonus: are the residuals still correlated through time? -------------------------------------
+
+# does a lek's residual this year predict its residual next year?
+set.seed(746)
+resid_lag1 <- function(fit) {
+  r <- residuals(fit, type = "mle-mvn")       # randomized quantile residuals, Normal if the model is right
+  o <- order(lk$lek, lk$year)
+  same_lek <- lk$lek[o][-1] == lk$lek[o][-nrow(lk)]
+  cor(r[o][-1][same_lek], r[o][-nrow(lk)][same_lek])
+}
+lag1 <- c(M1 = resid_lag1(m1), M2 = resid_lag1(m2), M3 = resid_lag1(m3))
+round(lag1, 2)                                # lag-1 correlation of residuals within leks
+
+# Bonus: testing the candidates by forecasting ------------------------------------------------
+
+# one-year-ahead forecasts from seven origins (takes a few minutes)
+forecast_one <- function(origin) {
+  train <- lk[lk$year <= origin, ]
+  test <- lk[lk$year == origin + 1, ]
+  fits <- list(M0 = sdmTMB(males ~ sage_c + precip_z, data = train, family = nbinom2(), spatial = "off"),
+               M1 = fit_st("off", data = train, extra_time = origin + 1),
+               M2 = fit_st("iid", data = train, extra_time = origin + 1),
+               M3 = fit_st("ar1", data = train, extra_time = origin + 1),
+               M4 = fit_st("rw", data = train, extra_time = origin + 1))
+  sapply(fits, function(f) mean(abs(test$males - exp(predict(f, newdata = test)$est))))
+}
+forecast_err <- t(sapply(2018:2024, forecast_one))
+rownames(forecast_err) <- 2019:2025
+round(rbind(forecast_err, mean = colMeans(forecast_err)), 1)      # mean absolute error, males per lek
+
+#  [PAUSE] M3 says a local departure fades (rho < 1); M4 says it persists (rho = 1). They forecast one
+#          year about equally well. Would that hold for ten years? What does each say about a lek that
+#          is far below expectation today?
 
 # DYNAMIC OCCUPANCY ==========================================================================
 
@@ -386,7 +392,17 @@ nll_occ <- function(par) {
 fit_occ <- optim(c(0, 0, -2, -1, 0, 0), nll_occ, method = "BFGS", hessian = TRUE)
 round(cbind(estimate = fit_occ$par, se = sqrt(diag(solve(fit_occ$hessian)))), 2)
 
-# the same model in unmarked
+# extinction probability after a cool, average, and hot summer; detection
+eps_hat <- function(tz) plogis(fit_occ$par[4] + fit_occ$par[5] * tz)
+gam_hat <- plogis(fit_occ$par[3])
+p_hat <- plogis(fit_occ$par[6])
+round(c(cool = eps_hat(-1), average = eps_hat(0), hot = eps_hat(1), p = p_hat, miss3 = (1 - p_hat)^3), 2)
+
+#  [PAUSE] A patch had detections in 2019 and 2021 and none in three visits in 2020. Missed three times,
+#          or extinct and recolonized? Which is more probable, and by how much?
+
+# Bonus: the same model in the unmarked package -----------------------------------------------
+
 library(unmarked)
 y_wide <- matrix(NA, n_patch, 3 * n_yr)
 for (t in seq_len(n_yr)) {
@@ -399,12 +415,7 @@ fit_colext <- colext(psiformula = ~ elev_c, gammaformula = ~ 1, epsilonformula =
                      data = umf)
 c(by_hand = -fit_occ$value, colext = as.numeric(logLik(fit_colext)))        # log-likelihoods
 
-# extinction probability after a cool, average, and hot summer; detection; equilibrium occupancy
-eps_hat <- function(tz) plogis(fit_occ$par[4] + fit_occ$par[5] * tz)
-gam_hat <- plogis(fit_occ$par[3])
-p_hat <- plogis(fit_occ$par[6])
-round(c(cool = eps_hat(-1), average = eps_hat(0), hot = eps_hat(1), p = p_hat, miss3 = (1 - p_hat)^3), 2)
-round(c(average = gam_hat / (gam_hat + eps_hat(0)), hot = gam_hat / (gam_hat + eps_hat(1))), 2)
+# Bonus: the occupancy trajectory -------------------------------------------------------------
 
 # occupancy trajectory: psi[t+1] = psi[t] * (1 - eps[t]) + (1 - psi[t]) * gamma
 psi_hat <- matrix(NA, n_patch, n_yr)
@@ -415,5 +426,5 @@ plot(years, colMeans(psi_hat), type = "b", pch = 16, ylim = c(0.2, 0.8), xlab = 
 lines(years, colMeans(det > 0), type = "b", lty = 2)                        # naive
 lines(years, tapply(pikas$occupied_true, pikas$year, mean), type = "b", pch = 4, lty = 3)   # truth
 
-#  [PAUSE] A patch had detections in 2019 and 2021 and none in three visits in 2020. Missed three times,
-#          or extinct and recolonized? Which is more probable, and by how much?
+# equilibrium occupancy if every summer were average, or 1 SD hotter
+round(c(average = gam_hat / (gam_hat + eps_hat(0)), hot = gam_hat / (gam_hat + eps_hat(1))), 2)

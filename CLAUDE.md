@@ -590,7 +590,7 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Wed., Nov. 25, 2026 (Weeks 1-14 taught; Week 15 built and pushed, not yet taught; Week 16 built, not committed; Week 1-9 pages built after the fact).
+Snapshot: Sat., Nov. 28, 2026 (Weeks 1-14 taught; Week 15 built, revised by the instructor Nov. 28, and pushed, not yet taught; Week 16 built and committed; Week 1-9 pages built after the fact).
 
 - **Week 16 (Mon., Dec. 7 only), built Nov. 25, not yet taught, not
   committed:** course wrap-up. Tuesday is project presentations, no
@@ -604,7 +604,8 @@ Snapshot: Wed., Nov. 25, 2026 (Weeks 1-14 taught; Week 15 built and pushed, not 
   table, plug for NRES 779 with Perry Williams), machine learning
   `#ml` (last, at the instructor's request; methods table),
   `#discussion`, bonus `#other`. No code, script, widget, or new WOD
-  (*Filter by Hand* is reviewed first). Guide
+  (*Filter by Hand* is optional and not collected; go over it only if
+  students ask). Guide
   `NOTES_Week16_WebPageGuide.Rmd`. Every DOI checked against Crossref
   and every link loaded (Nov. 25); free books link their free site,
   others their DOI. The Schaub and Kéry IPM book is cited without a
@@ -676,7 +677,13 @@ Snapshot: Wed., Nov. 25, 2026 (Weeks 1-14 taught; Week 15 built and pushed, not 
   - Script `CODE_Week15_DynamicModels.R` (run end to end with local
     paths, numbers match), guide `NOTES_Week15_WebPageGuide.Rmd`.
   - Take-home WOD *Filter by Hand* (`WOD_Week15_Lecture1_FilterByHand`,
-    handed out Tue., Dec. 1, due Mon., Dec. 7) + key:
+    handed out Tue., Dec. 1; **optional and not collected** as of
+    Nov. 28, so students can work on the Dec. 8 presentations; header
+    "(optional take-home)", no due date, as with *Curvature by Hand*;
+    the name line, the AI labels, and the closing AI-use question
+    were removed at the instructor's request, an exception to the WOD
+    AI-label rule because nothing is collected)
+    + key:
     `data/BighornCounts.csv` (25 years, seed 16,
     `rcode/sim_Week15_bighorn.R`). Paper: one predict/update step
     (4.62, 0.030, $K$ 0.6, 4.50, 0.012). R: `lm()` $\hat b$ 0.28 vs.
@@ -700,6 +707,57 @@ Snapshot: Wed., Nov. 25, 2026 (Weeks 1-14 taught; Week 15 built and pushed, not 
     is gone from the page and script (the script was not re-run after
     the deletion), and its figure file was removed. The guide's bonus
     line matches.
+  - **Instructor revision pass, Nov. 28 (done; everything re-rendered,
+    re-knit, committed, and pushed that day). The section lists above
+    describe the first build; this entry is the current structure:**
+    - **Moved to bonus sections for length (Nov. 28):** the
+      multivariate Normal fit (`#ssm-mvn`, now the first bonus of the
+      first H1, with the `glmmTMB` footnote and the $n$ vs. $n^3$ cost
+      paragraph; section 3 is now the conditional/marginal passage, the
+      Kalman filter, then `RTMB`, and `start` is defined in the
+      `kalman` chunk); the demo's lag-1 residual check
+      (`#demo-residuals`) and seven-origin forecast test with its
+      M3-vs-M4 question (`#demo-forecast-test`), both after `#wod`;
+      the occupancy `colext()` check (`#occ-unmarked`) and trajectory
+      figure with equilibrium occupancy (`#occ-trajectory`), before
+      `#hmm`. The conditional vs. marginal passage moved from
+      `#vs-ar1` to the top of section 3. Section 2's figure now
+      follows the two fits. Demo section 4 has a lead-in sentence.
+      The script follows the same order. The workflow figures were
+      removed from the page by the instructor (overkill this late in
+      the course); don't add them back.
+    - The week's materials say process **error** and observation
+      **error**, not "noise" (page, widget, script, guide, WOD, key,
+      generator comments), with a footnote that the two words mean the
+      same thing. Anchors `#two-noises` and `#one-noise` are unchanged.
+    - New unnumbered section `#vs-ar1` before section 1: regression
+      with AR(1) errors vs. a lagged response vs. state-space (three
+      equations, a what-is-carried-forward table, a 3 x 3 figure from
+      `memory_response()`), then conditional (layered) vs. marginal
+      (collapsed) forms. The marginal form is multivariate Normal only
+      with Normal errors and linear equations. What separates models 1
+      and 3 is the mean (covariate carried forward), not the form of
+      the covariance. Guide: 3 min, taken from section 1 (now 7).
+    - Section 2: conditional independence statements with likelihoods
+      for both single-error fits, a paragraph on `nll_traj()` as a
+      custom likelihood given to `optim()` (the course's central
+      theme), half-life wording for the two $\hat b$ values, and a
+      footnote on the density-dependence debate (Brook & Bradshaw
+      2006, Sibly et al. 2005, Clark et al. 2010, Freckleton et al.
+      2006, Knape & de Valpine 2012; DOIs checked against Crossref,
+      one-line summaries from memory).
+    - Section 3: the `glmmTMB` footnote says what it can fit (AR(1)
+      errors yes; lagged response yes, same as `lm()`; state-space
+      with a carried-forward covariate no); several passages reworded
+      at the instructor's request to read less machine-written.
+    - Both equilibria (estimated 289 in blue dashes, true 300 in black
+      dot-dash) on the states and forecast figures.
+    - Widget `state_space.html`: slider relabelled "Carry-over from
+      last year, b" with end captions; runs to $b = 1$ (random walk:
+      no equilibrium line, starting SD held at its $b = 0.98$ value);
+      the y-axis widens when a series leaves 90 to 1000.
+    - `tinyVAST` and `dsem` are not installed; the page's one-line
+      mention of `tinyVAST` was left as is.
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
     likelihood route (students need it installed); `MARSS` is a

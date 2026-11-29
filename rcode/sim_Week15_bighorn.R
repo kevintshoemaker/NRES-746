@@ -2,7 +2,7 @@
 #  Writes data/BighornCounts.csv: 25 years of helicopter counts of ewes in one mountain range.
 
 # Truth: Gompertz state-space model on the log scale -----------------------------------------
-#   x[t] = a + b * x[t-1] + c * w[t] + process noise,   log(count[t]) = x[t] + observation noise
+#   x[t] = a + b * x[t-1] + c * w[t] + process error,   log(count[t]) = x[t] + observation error
 
 truth <- c(a = 0.2 * log(120), b = 0.8, c = 0.12, sigma_p = 0.10, sigma_o = 0.15)
 n_yr <- 25
