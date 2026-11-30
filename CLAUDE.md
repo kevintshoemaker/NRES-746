@@ -763,7 +763,8 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
     - `tinyVAST` and `dsem` are not installed; the page's one-line
       mention of `tinyVAST` was left as is.
   - **How state-space models differ from the earlier dependent-data
-    models (Nov. 29; rendered and pushed, b37a6978 and 54a62e17).**
+    models, and other Nov. 29 edits (all rendered and pushed, b37a6978
+    through 17dee40e).**
     The instructor's emphasis: the states are the target, the
     dependence is in the model from both a first-order (mean) and a
     second-order (covariance) view, and the past-to-present
@@ -797,6 +798,30 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
       matching is said not to be one of the three opening models (its
       curve carries a covariate's effect forward but has no memory of
       an unexplained year).
+    - Section 1 (`#two-noises`): the $b$ bullet says the slope of the
+      growth rate on log density is $b - 1$ (the $N_{t-1}$ in front
+      adds 1 on taking logs), so a larger $b$ means weaker density
+      dependence.
+    - `#ssm-laplace` ends with a paragraph at the instructor's
+      request: in ecology, Bayesian software is probably used more
+      often than `TMB` for state-space models (Stan, or the BUGS
+      language as implemented in JAGS and NIMBLE; the instructor
+      treats both as BUGS implementations), a prior can keep a weak
+      variance off zero, the posterior gives uncertainty for states
+      and forecasts, and `RTMB` is a fast alternative. Its footnote
+      (JAGS/NIMBLE sample discrete states, Stan needs them summed
+      out; Auger-Méthé et al. 2021 fit the models in `TMB`, JAGS,
+      NIMBLE, and Stan) was written from memory, not rechecked
+      against the paper.
+    - State-space diagram (`draw_state_space()`): covariate boxes are
+      solid squares like the counts (they were dashed, which is not a
+      standard mark and means "prior (Bayes only)" on the Week 13
+      page). Hidden states are still grey circles, the reverse of the
+      graphical-model shading rule; left as is.
+    - Log axes with original-unit ticks are labelled "Males
+      (logarithmic axis)", not "(log scale)", in `state_space.html`
+      and the three page figures (the instructor found "log scale"
+      confusing next to original-scale tick labels).
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
     likelihood route (students need it installed); `MARSS` is a
