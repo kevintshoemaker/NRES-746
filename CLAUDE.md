@@ -771,9 +771,10 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
     - The opening defines a state-space model as a *dynamic* model
       with both errors; a footnote says that without the dynamics, two
       layers of error make an ordinary hierarchical model.
-    - `#vs-ar1` now ends: same recursion as the AR(1) models, but it
-      describes the hidden quantity we care about, not the leftover
-      error (replacing "isn't really a new kind of dependence").
+    - `#vs-ar1` ends with the figure's caption paragraph; the closing
+      summary sentence was removed by the instructor (unneeded, read as
+      machine-written) and its footnote moved onto the caption
+      paragraph. Don't add a wrap-up sentence back.
     - Section 3 (`#ssm`), after the conditional/marginal bullets: the
       conditional form is the working one because the states are the
       target, the collapsed form is a mean vector plus $V$ only with
