@@ -594,7 +594,7 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Sat., Nov. 28, 2026 (Weeks 1-14 taught; Week 15 built, revised by the instructor Nov. 28, and pushed, not yet taught; Week 16 built and committed; Week 1-9 pages built after the fact).
+Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the instructor Nov. 28-29, and pushed, not yet taught; Week 16 built and committed; Week 1-9 pages built after the fact).
 
 - **Week 16 (Mon., Dec. 7 only), built Nov. 25, not yet taught, not
   committed:** course wrap-up. Tuesday is project presentations, no
@@ -762,6 +762,40 @@ Snapshot: Sat., Nov. 28, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
       the y-axis widens when a series leaves 90 to 1000.
     - `tinyVAST` and `dsem` are not installed; the page's one-line
       mention of `tinyVAST` was left as is.
+  - **How state-space models differ from the earlier dependent-data
+    models (Nov. 29; rendered and pushed, b37a6978 and 54a62e17).**
+    The instructor's emphasis: the states are the target, the
+    dependence is in the model from both a first-order (mean) and a
+    second-order (covariance) view, and the past-to-present
+    relationship is the question being asked.
+    - The opening defines a state-space model as a *dynamic* model
+      with both errors; a footnote says that without the dynamics, two
+      layers of error make an ordinary hierarchical model.
+    - `#vs-ar1` now ends: same recursion as the AR(1) models, but it
+      describes the hidden quantity we care about, not the leftover
+      error (replacing "isn't really a new kind of dependence").
+    - Section 3 (`#ssm`), after the conditional/marginal bullets: the
+      conditional form is the working one because the states are the
+      target, the collapsed form is a mean vector plus $V$ only with
+      linear equations and Normal errors, and the recursion is in the
+      mean as well as in $V$, with
+      $E[y_t] = a/(1-b) + c\,(w_t + b\,w_{t-1} + \dots)$. A footnote
+      links `Bonus_SmoothsAndCovariance.html#two-views`.
+    - New unnumbered section `#ss-summary` just before
+      `#ss-discussion`: a six-row table, earlier models (random
+      intercept, AR(1) errors, spatial field) vs. state-space. Not
+      linked from the Week 16 `#review` (offered, not requested).
+    - Wording to keep: say the model "can't be collapsed into a mean
+      vector and $V$", not "can't be marginalized". Fitting by maximum
+      likelihood always integrates (or sums) the states out; what
+      fails outside the linear-Normal case is the collapsed form.
+    - Guide: a bullet under section 3 and a 1-min, skippable entry for
+      the summary table.
+    - Section 2 (`#one-noise`): the one-step-ahead fit is named as the
+      lagged response model (model 2 of `#vs-ar1`), and trajectory
+      matching is said not to be one of the three opening models (its
+      curve carries a covariate's effect forward but has no memory of
+      an unexplained year).
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
     likelihood route (students need it installed); `MARSS` is a
@@ -784,7 +818,9 @@ Snapshot: Sat., Nov. 28, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
     one-year-ahead origins could. One `render_site()` call failed once
     inside `patch_lik()` when three pages were rendered in one R
     session and could not be reproduced; render pages in separate
-    sessions.
+    sessions. It happened again Nov. 29 with one page in a fresh
+    session, and an immediate retry worked, so it is intermittent and
+    the cause is unknown; if it fails there, render again.
 
 - **Week 14 (Nov. 23-24), built and pushed Nov. 15:**
   - **As taught (Mon., Nov. 23, from the announcement):** sections
