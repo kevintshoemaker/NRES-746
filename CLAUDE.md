@@ -819,9 +819,19 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
     one-year-ahead origins could. One `render_site()` call failed once
     inside `patch_lik()` when three pages were rendered in one R
     session and could not be reproduced; render pages in separate
-    sessions. It happened again Nov. 29 with one page in a fresh
-    session, and an immediate retry worked, so it is intermittent and
-    the cause is unknown; if it fails there, render again.
+    sessions. It recurred Nov. 29 with one page in a fresh session
+    (about half of that day's renders failed, once four in a row).
+    What was found: in the `occupancy-fit` chunk, partway through
+    `optim()`, `c(psi, 1 - psi)` in `patch_lik()` returned an
+    *expression* vector holding the right two numbers, so the next
+    line failed with "non-numeric argument to binary operator". All
+    inputs were plain numerics. `RTMB` and `sdmTMB` were attached
+    (`RTMB` masks `plogis`, `sapply`, `matrix`). A hidden chunk
+    `detach-rtmb` at the top of the occupancy H1 detaches `RTMB`;
+    with it 5 of 6 renders worked, and the sixth failure's error was
+    not captured, so the fix is unproven and the root cause unknown.
+    If a render fails there, render again. The companion script has
+    no such line and has not shown the failure.
 
 - **Week 14 (Nov. 23-24), built and pushed Nov. 15:**
   - **As taught (Mon., Nov. 23, from the announcement):** sections
