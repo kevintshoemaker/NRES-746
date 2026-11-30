@@ -298,6 +298,17 @@ Root-level `Week<N>_<Topic>.Rmd` (model:
 - **Code:** demo code in visible chunks; figure helpers and
   figure-only code in `echo = FALSE` chunks. Numbers in the prose come
   from inline R.
+- **Markdown tables** (Nov. 29): when any row of a pipe table is
+  longer than a text line, pandoc 1.17 sets the column widths from the
+  number of dashes in the separator line, so `|:--|:--|` gives a table
+  about 15-20% of the page width, squeezed and hard to read. Write
+  separator lines whose dashes total about 72 characters, split in
+  proportion to the columns (`|:---------------|:-------...|`). After
+  rendering, `grep '<table style="width'` in the HTML should find
+  nothing below 100%. The `flatly` theme draws tables with no lines;
+  the Week 15 page adds row rules with a `<style>` block at the top
+  (that page only; site-wide via `styles.css` was offered, not
+  requested).
 - **Widgets** (interactive sliders, where they help): standalone
   HTML/JS files in `widgets/` (models: `lasso_kink.html`,
   `ridge_prior.html`), included with
@@ -764,7 +775,7 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
       mention of `tinyVAST` was left as is.
   - **How state-space models differ from the earlier dependent-data
     models, and other Nov. 29 edits (all rendered and pushed, b37a6978
-    through 17dee40e).**
+    through 1a3ddb4b).**
     The instructor's emphasis: the states are the target, the
     dependence is in the model from both a first-order (mean) and a
     second-order (covariance) view, and the past-to-present
@@ -822,6 +833,21 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
       (logarithmic axis)", not "(log scale)", in `state_space.html`
       and the three page figures (the instructor found "log scale"
       confusing next to original-scale tick labels).
+    - `#bias` has a paragraph, at the instructor's suggestion, that
+      explains the exaggerated density dependence as regression to
+      the mean (a count high by chance is usually followed by a lower
+      one even if the population didn't change). Its footnote points
+      to Freckleton et al. (2006) from memory of the paper's topic,
+      not rechecked. The guide's note for that section doesn't mention
+      it.
+    - Tables: the `#vs-ar1`, `#ss-summary`, and `#demo-models` tables
+      were rendering at about 20% of the page width; fixed with longer
+      separator lines (see "Markdown tables" under "Weekly web page"),
+      and the page has a `<style>` block giving its tables row rules.
+      The same fix went to the `mgcv` formula table in Week 13's
+      `#gam-terms` and the `#choosing` table on
+      `Bonus_SmoothsAndCovariance` (both re-rendered; only the width
+      lines changed in their HTML).
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
     likelihood route (students need it installed); `MARSS` is a
