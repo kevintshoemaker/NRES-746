@@ -197,6 +197,10 @@ Week 14 Monday covered 5 of 6 sections (problem, variogram, GP by
 `optim()`, mesh, packages), not the GAM alternative or the discussion;
 the Tuesday lab-period lecture then covered a GP recap, the GAM
 alternative, and the whole six-section demo (no discussion).
+Week 15 Monday covered the three-model comparison and sections 1-3
+(through `RTMB`), 3 of 5 sections; states/forecasts, what goes wrong,
+the summary table, and the discussion were left, with sections 4-5
+planned as a quick opening to Tuesday's demo.
 Plan **3-4 sub-topics**
 (counting the big-picture opening) with one example carried through;
 about one algorithm plus its example per ~15 min. Put extras in a
@@ -605,7 +609,7 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the instructor Nov. 28-29, and pushed, not yet taught; Week 16 built and committed; Week 1-9 pages built after the fact).
+Snapshot: Mon., Nov. 30, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide, guide PDF not re-knit), Tuesday and Wednesday to come; Week 16 built and committed; Week 1-9 pages built after the fact).
 
 - **Week 16 (Mon., Dec. 7 only), built Nov. 25, not yet taught, not
   committed:** course wrap-up. Tuesday is project presentations, no
@@ -692,7 +696,8 @@ Snapshot: Sun., Nov. 29, 2026 (Weeks 1-14 taught; Week 15 built, revised by the 
   - Script `CODE_Week15_DynamicModels.R` (run end to end with local
     paths, numbers match), guide `NOTES_Week15_WebPageGuide.Rmd`.
   - Take-home WOD *Filter by Hand* (`WOD_Week15_Lecture1_FilterByHand`,
-    handed out Tue., Dec. 1; **optional and not collected** as of
+    handed out Mon., Nov. 30 (planned for Tue., Dec. 1; the schedule
+    lists it under Monday); **optional and not collected** as of
     Nov. 28, so students can work on the Dec. 8 presentations; header
     "(optional take-home)", no due date, as with *Curvature by Hand*;
     the name line, the AI labels, and the closing AI-use question
