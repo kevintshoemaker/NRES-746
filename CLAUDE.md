@@ -867,7 +867,16 @@ Snapshot: Tue., Dec. 1, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
     (a shared one washed out the yearly maps). The map code is visible
     at the instructor's request, an exception to the hidden
     figure-code rule. Comments explain `merge()` (cross join) and
-    `transform()` in the forecast chunk. Script and guide match; the
+    `transform()` in the forecast chunk. The demo's opening has a
+    paragraph (requested Dec. 1) saying it is not the Gompertz: only
+    unexplained local departures carry over, a covariate acts on that
+    year only, and carrying effects forward needs a spatial
+    state-space model (`tinyVAST`, or `RTMB`/Stan by hand). The
+    instructor chose this note over changing the demo (lagged
+    precipitation or a re-simulated spatial Gompertz were offered).
+    A bullet's inline integer at the start of a source line followed
+    by a period rendered as a numbered list (`#demo-answer`); keep
+    inline numbers off the start of a line. Script and guide match; the
     script's new map code was run on its own, not end to end.
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
