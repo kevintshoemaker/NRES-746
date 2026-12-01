@@ -878,6 +878,26 @@ Snapshot: Tue., Dec. 1, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
     by a period rendered as a numbered list (`#demo-answer`); keep
     inline numbers off the start of a line. Script and guide match; the
     script's new map code was run on its own, not end to end.
+  - **Where the demo belongs (discussed Dec. 1, nothing decided):**
+    the instructor asked whether the `sdmTMB` demo fits the spatial
+    regression week better than the dynamic week. It is regression
+    with spatiotemporally correlated errors (model 1 of `#vs-ar1`):
+    the hidden state is the unexplained residual field, not the
+    population, though it is technically a state-space model (hidden
+    AR(1) field, negative binomial observations, forecasts from the
+    field). Two options were given for next year: (1) move it to the
+    spatial week as the "same plots in many years" extension and
+    build a new demo for the dynamic week's lab period (a fuller
+    state-space analysis in `RTMB` or Stan); (2) keep it in the
+    dynamic week but re-simulate the leks from a true spatial
+    Gompertz (precipitation in the state equation) and show the
+    `sdmTMB` fit as the convenient approximation and what it misses.
+    Ask the instructor which before rebuilding either week.
+  - **Other Dec. 1 notes:** the Monday announcement was reviewed and
+    revised in chat only (not folded into the page, which already
+    says the same things). No as-taught report yet for Tuesday's
+    demo or Wednesday. *Filter by Hand* is under Monday in
+    `CourseSchedule.csv` and `schedule.Rmd`.
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
     likelihood route (students need it installed); `MARSS` is a
