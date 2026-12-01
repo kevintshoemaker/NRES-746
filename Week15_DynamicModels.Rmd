@@ -1492,18 +1492,53 @@ $$\text{males}_{s,t} \sim \text{NegBin}(\mu_{s,t}, \text{size}),
 M3 is the spatial version of the model in the
 [first part of this page](#ssm). Its field follows
 
-$$\epsilon_{s,t} = \rho\,\epsilon_{s,t-1} + \eta_{s,t}$$
+$$\epsilon_{s,t} = \rho\,\epsilon_{s,t-1} + \sqrt{1-\rho^2}\;\eta_{s,t}$$
 
 where each year's shocks $\eta_{s,t}$ are spatially correlated: a
 drought, fire, or disease outbreak hits neighboring leks together.
+The shocks are a new map every year, independent of every earlier
+year's map, so all of the carry-over through time comes from the
+$\rho\,\epsilon_{s,t-1}$ term. A hotspot keeps a fraction $\rho$ of
+its size each year, so $\rho^k$ of it is left after $k$ years, and
+the field settles back toward zero. Zero here means the level set by
+habitat, precipitation, and $\omega_s$, so a lek in good habitat
+stays high and only the temporary part of a hotspot fades.^[The
+$\sqrt{1-\rho^2}$ scales the shocks so that the field has the same
+SD, $\sigma_{st}$, in every year, whatever the value of $\rho$.
+Setting $\rho = 0$ gives M2.]
 Compare the Gompertz state equation written as departures from
 equilibrium, $x_t - x^* = b\,(x_{t-1} - x^*) + \varepsilon_t$: here
 $\rho$ plays the part of $b$, and the shocks are process error with a
 map.^[`sdmTMB` calls the AR(1) coefficient `rho` (it is $\phi$ on the
 [Week 12 page](Week12_MixedModels.html#ar1)) and uses `phi` for the
 negative binomial's size parameter. Its `sigma_O` is $\sigma_s$ and
-`sigma_E` is $\sigma_{st}$.] M4 sets $\rho = 1$ (no density
-dependence, in the Gompertz reading). The negative binomial is the
+`sigma_E` is $\sigma_{st}$.]
+
+M4's field is a random walk:
+
+$$\epsilon_{s,t} = \epsilon_{s,t-1} + \eta_{s,t}$$
+
+The shocks are the same kind of map as in M3, but nothing is lost
+from year to year: this year's field is last year's field plus a new
+layer. A hotspot has no tendency to fade. It lasts until later shocks
+happen to cancel it, and they are as likely to add to it. This is
+$\rho = 1$, or no density dependence in the Gompertz reading, and it
+describes changes that accumulate, such as gradual habitat loss. The
+field has no level to return to, so its spread grows every year (the
+variance after $t$ years is about $t\,\sigma_{st}^2$), and
+$\sigma_{st}$ now measures the size of one year's *change*, not the
+size of the field.^[So `sigma_E` can't be compared between M3 and M4.
+M4 is also not M3 with $\rho$ fixed at 1, because the
+$\sqrt{1-\rho^2}$ scaling would then remove the shocks. With a random
+walk, $\omega_s$ and the first year's field do nearly the same job
+and are only weakly separated by the data.]
+
+The two models forecast differently. Under M3 the forecast field
+shrinks toward zero by $\rho$ per year and its uncertainty levels
+off. Under M4 the last year's map is carried forward unchanged, with
+uncertainty that keeps growing.
+
+In all of these models the negative binomial is the
 observation model. The hidden state is the whole surface
 $\log\mu_{s,t}$, and the Laplace approximation integrates the fields
 out, as in the [`RTMB` fit](#ssm-laplace).
@@ -1594,7 +1629,7 @@ ahead there too, by a smaller margin.
 
 Refit M3 with the two forecast years included (`extra_time` tells
 `sdmTMB` to carry the fields forward into years with no data), and
-predict the spatiotemporal field on a 2-km grid for a few years:
+predict on a 2-km grid for a few years:
 
 ```{r demo-fields}
 m3f <- fit_st("ar1", extra_time = 2026:2027)
@@ -1603,28 +1638,57 @@ grid <- expand.grid(x_km = seq(1, 99, 2), y_km = seq(1, 79, 2), year = c(2019, 2
 pred_grid <- predict(m3f, newdata = grid)
 ```
 
-```{r demo-fields-plot, echo=FALSE, fig.width=9.5, fig.height=7.6}
+`predict()` returns the pieces of the linear predictor as separate
+columns: `est_non_rf` (the fixed effects), `omega_s` (the spatial
+field), `epsilon_st` (the spatiotemporal field), `est_rf` (the two
+fields added), and `est` (everything). A small function draws one
+field as a map, with the leks as dots:
+
+```{r demo-field-map}
 gx <- sort(unique(grid$x_km))
 gy <- sort(unique(grid$y_km))
 pal_div <- hcl.colors(65, "Blue-Red 3")
-zl <- c(-1, 1) * max(abs(pred_grid$epsilon_st))
-par(mfrow = c(2, 2), mar = c(4, 4, 2, 0.5))
-for (yr in c(2019, 2022, 2025, 2027)) {
-  z <- pred_grid$epsilon_st[pred_grid$year == yr]
+
+field_map <- function(z, main, zl, legend_title = NULL) {
   plot(NA, xlim = c(0, 100), ylim = c(0, 80), asp = 1, xaxs = "i", yaxs = "i", xlab = "Easting (km)",
-       ylab = "Northing (km)", main = if (yr > 2025) paste(yr, "(forecast)") else yr, cex.main = 1)
+       ylab = "Northing (km)", main = main, cex.main = 1)
   image(gx, gy, matrix(z, length(gx)), zlim = zl, col = pal_div, add = TRUE)
-  points(lek_xy$x_km, lek_xy$y_km, pch = 20, cex = 0.5)
+  points(lk$x_km, lk$y_km, pch = 20, cex = 0.5)
   box()
-  if (yr == 2019) {
+  if (!is.null(legend_title)) {
     at <- round(seq(zl[1], zl[2], length.out = 5), 1)
     legend("topright", legend = formatC(at, format = "f", digits = 1), pch = 22, pt.cex = 1.5,
-           pt.bg = pal_div[c(1, 17, 33, 49, 65)], bg = "white", cex = 0.7, title = "field (log scale)")
+           pt.bg = pal_div[c(1, 17, 33, 49, 65)], bg = "white", cex = 0.7, title = legend_title)
   }
 }
 ```
 
-Blue is fewer birds than habitat and precipitation predict, red is
+First the spatial field $\omega_s$, which is the same in every year:
+
+```{r demo-omega-plot, fig.width=5.5, fig.height=4.6}
+par(mar = c(4, 4, 2, 0.5))
+om <- pred_grid$omega_s[pred_grid$year == 2025]
+field_map(om, "Spatial field (every year)", zl = c(-1, 1) * max(abs(om)), "spatial field")
+```
+
+Blue areas hold fewer birds in every year than their sagebrush cover
+and precipitation predict, and red areas hold more. This is the map
+that each year's departures are measured from. Then the
+spatiotemporal field $\epsilon_{s,t}$ in four years (the color
+scale here is narrower than on the map above):
+
+```{r demo-fields-plot, fig.width=9.5, fig.height=7.6}
+zl <- c(-1, 1) * max(abs(pred_grid$epsilon_st))             # same color limits in all four panels
+par(mfrow = c(2, 2), mar = c(4, 4, 2, 0.5))
+for (yr in c(2019, 2022, 2025, 2027)) {
+  field_map(pred_grid$epsilon_st[pred_grid$year == yr], if (yr > 2025) paste(yr, "(forecast)") else yr, zl,
+            if (yr == 2019) "spatiotemporal field")
+}
+```
+
+Both fields are on the log scale. In these maps blue is fewer birds
+than habitat, precipitation, and the fixed spatial field $\omega_s$
+predict, red is
 more. Patches persist for several years and move slowly, which is
 what $\hat\rho =$ `r f2(rp("rho"))` means on a map. The 2027 forecast
 is the 2025 map faded by $\hat\rho^2 =$ `r f2(rp("rho")^2)`: with no
@@ -1664,8 +1728,8 @@ fields:
 
 ```{r demo-forecast}
 leks <- unique(lk[, c("lek", "x_km", "y_km", "sage_c")])
-new_avg <- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # every lek in both years
-new_dry <- transform(new_avg, precip_z = -1)
+new_avg <- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # no shared columns, so every lek is paired with both years
+new_dry <- transform(new_avg, precip_z = -1)                            # a copy with precipitation 1 SD below average
 set.seed(746)
 sim_avg <- predict(m3f, newdata = new_avg, nsim = 500)                  # rows = lek-years, columns = draws
 sim_dry <- predict(m3f, newdata = new_dry, nsim = 500)

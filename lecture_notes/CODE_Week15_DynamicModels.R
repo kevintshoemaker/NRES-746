@@ -281,13 +281,36 @@ m3f <- fit_st("ar1", extra_time = 2026:2027)
 grid <- expand.grid(x_km = seq(1, 99, 2), y_km = seq(1, 79, 2), year = c(2019, 2022, 2025, 2027),
                     sage_c = 0, precip_z = 0)
 pred_grid <- predict(m3f, newdata = grid)
+# predict() columns: est_non_rf (fixed effects), omega_s (spatial field), epsilon_st (spatiotemporal field), est_rf (both fields), est (all)
 gx <- sort(unique(grid$x_km))
 gy <- sort(unique(grid$y_km))
-zl <- c(-1, 1) * max(abs(pred_grid$epsilon_st))
+pal_div <- hcl.colors(65, "Blue-Red 3")
+
+# draw one field as a map, with the leks as dots
+field_map <- function(z, main, zl, legend_title = NULL) {
+  plot(NA, xlim = c(0, 100), ylim = c(0, 80), asp = 1, xaxs = "i", yaxs = "i", xlab = "Easting (km)",
+       ylab = "Northing (km)", main = main, cex.main = 1)
+  image(gx, gy, matrix(z, length(gx)), zlim = zl, col = pal_div, add = TRUE)
+  points(lk$x_km, lk$y_km, pch = 20, cex = 0.5)
+  box()
+  if (!is.null(legend_title)) {
+    at <- round(seq(zl[1], zl[2], length.out = 5), 1)
+    legend("topright", legend = formatC(at, format = "f", digits = 1), pch = 22, pt.cex = 1.5,
+           pt.bg = pal_div[c(1, 17, 33, 49, 65)], bg = "white", cex = 0.7, title = legend_title)
+  }
+}
+
+# the spatial field omega: the same in every year
+par(mar = c(4, 4, 2, 0.5))
+om <- pred_grid$omega_s[pred_grid$year == 2025]
+field_map(om, "Spatial field (every year)", zl = c(-1, 1) * max(abs(om)), "spatial field")
+
+# the spatiotemporal field in four years
+zl <- c(-1, 1) * max(abs(pred_grid$epsilon_st))             # same color limits in all four panels
 par(mfrow = c(2, 2), mar = c(4, 4, 2, 0.5))
 for (yr in c(2019, 2022, 2025, 2027)) {
-  image(gx, gy, matrix(pred_grid$epsilon_st[pred_grid$year == yr], length(gx)), zlim = zl, asp = 1,
-        col = hcl.colors(65, "Blue-Red 3"), xlab = "Easting (km)", ylab = "Northing (km)", main = yr)
+  field_map(pred_grid$epsilon_st[pred_grid$year == yr], if (yr > 2025) paste(yr, "(forecast)") else yr, zl,
+            if (yr == 2019) "spatiotemporal field")
 }
 par(mfrow = c(1, 1))
 
@@ -300,8 +323,8 @@ round(parts[parts$year %in% c(yr_peak, 2025), ], 2)
 
 # forecast the district total under two precipitation scenarios
 leks <- unique(lk[, c("lek", "x_km", "y_km", "sage_c")])
-new_avg <- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # every lek in both years
-new_dry <- transform(new_avg, precip_z = -1)
+new_avg <- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # no shared columns, so every lek is paired with both years
+new_dry <- transform(new_avg, precip_z = -1)                            # a copy with precipitation 1 SD below average
 set.seed(746)
 sim_avg <- predict(m3f, newdata = new_avg, nsim = 500)                  # rows = lek-years, columns = draws
 sim_dry <- predict(m3f, newdata = new_dry, nsim = 500)

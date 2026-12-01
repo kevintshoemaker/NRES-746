@@ -1357,9 +1357,14 @@ head(lk, 3)</code></pre>
 </tbody>
 </table>
 <p>M3 is the spatial version of the model in the <a href="#ssm">first part of this page</a>. Its field follows</p>
-<p><span class="math display">\[\epsilon_{s,t} = \rho\,\epsilon_{s,t-1} + \eta_{s,t}\]</span></p>
-<p>where each year's shocks <span class="math inline">\(\eta_{s,t}\)</span> are spatially correlated: a drought, fire, or disease outbreak hits neighboring leks together. Compare the Gompertz state equation written as departures from equilibrium, <span class="math inline">\(x_t - x^* = b\,(x_{t-1} - x^*) + \varepsilon_t\)</span>: here <span class="math inline">\(\rho\)</span> plays the part of <span class="math inline">\(b\)</span>, and the shocks are process error with a map.<a href="#fn21" class="footnoteRef" id="fnref21"><sup>21</sup></a> M4 sets <span class="math inline">\(\rho = 1\)</span> (no density dependence, in the Gompertz reading). The negative binomial is the observation model. The hidden state is the whole surface <span class="math inline">\(\log\mu_{s,t}\)</span>, and the Laplace approximation integrates the fields out, as in the <a href="#ssm-laplace"><code>RTMB</code> fit</a>.</p>
-<p>One difference from that model matters for interpretation. Precipitation here sits in the regression part, outside the AR(1) recursion, so <span class="math inline">\(\beta_2\)</span> is its effect on <em>that year's</em> expected count and is not carried forward by <span class="math inline">\(\rho\)</span>. This is the <a href="Week12_MixedModels.html#lagged-response">regression-with-AR-errors</a> form.<a href="#fn22" class="footnoteRef" id="fnref22"><sup>22</sup></a></p>
+<p><span class="math display">\[\epsilon_{s,t} = \rho\,\epsilon_{s,t-1} + \sqrt{1-\rho^2}\;\eta_{s,t}\]</span></p>
+<p>where each year's shocks <span class="math inline">\(\eta_{s,t}\)</span> are spatially correlated: a drought, fire, or disease outbreak hits neighboring leks together. The shocks are a new map every year, independent of every earlier year's map, so all of the carry-over through time comes from the <span class="math inline">\(\rho\,\epsilon_{s,t-1}\)</span> term. A hotspot keeps a fraction <span class="math inline">\(\rho\)</span> of its size each year, so <span class="math inline">\(\rho^k\)</span> of it is left after <span class="math inline">\(k\)</span> years, and the field settles back toward zero. Zero here means the level set by habitat, precipitation, and <span class="math inline">\(\omega_s\)</span>, so a lek in good habitat stays high and only the temporary part of a hotspot fades.<a href="#fn21" class="footnoteRef" id="fnref21"><sup>21</sup></a> Compare the Gompertz state equation written as departures from equilibrium, <span class="math inline">\(x_t - x^* = b\,(x_{t-1} - x^*) + \varepsilon_t\)</span>: here <span class="math inline">\(\rho\)</span> plays the part of <span class="math inline">\(b\)</span>, and the shocks are process error with a map.<a href="#fn22" class="footnoteRef" id="fnref22"><sup>22</sup></a></p>
+<p>M4's field is a random walk:</p>
+<p><span class="math display">\[\epsilon_{s,t} = \epsilon_{s,t-1} + \eta_{s,t}\]</span></p>
+<p>The shocks are the same kind of map as in M3, but nothing is lost from year to year: this year's field is last year's field plus a new layer. A hotspot has no tendency to fade. It lasts until later shocks happen to cancel it, and they are as likely to add to it. This is <span class="math inline">\(\rho = 1\)</span>, or no density dependence in the Gompertz reading, and it describes changes that accumulate, such as gradual habitat loss. The field has no level to return to, so its spread grows every year (the variance after <span class="math inline">\(t\)</span> years is about <span class="math inline">\(t\,\sigma_{st}^2\)</span>), and <span class="math inline">\(\sigma_{st}\)</span> now measures the size of one year's <em>change</em>, not the size of the field.<a href="#fn23" class="footnoteRef" id="fnref23"><sup>23</sup></a></p>
+<p>The two models forecast differently. Under M3 the forecast field shrinks toward zero by <span class="math inline">\(\rho\)</span> per year and its uncertainty levels off. Under M4 the last year's map is carried forward unchanged, with uncertainty that keeps growing.</p>
+<p>In all of these models the negative binomial is the observation model. The hidden state is the whole surface <span class="math inline">\(\log\mu_{s,t}\)</span>, and the Laplace approximation integrates the fields out, as in the <a href="#ssm-laplace"><code>RTMB</code> fit</a>.</p>
+<p>One difference from that model matters for interpretation. Precipitation here sits in the regression part, outside the AR(1) recursion, so <span class="math inline">\(\beta_2\)</span> is its effect on <em>that year's</em> expected count and is not carried forward by <span class="math inline">\(\rho\)</span>. This is the <a href="Week12_MixedModels.html#lagged-response">regression-with-AR-errors</a> form.<a href="#fn24" class="footnoteRef" id="fnref24"><sup>24</sup></a></p>
 <blockquote>
 <p><strong>Question:</strong> Picture the yearly maps of <span class="math inline">\(\epsilon_{s,t}\)</span> for five years in a row under M2 and under M3. How would the two sets of maps differ? Which model has a better chance of forecasting next year?</p>
 </blockquote>
@@ -1422,13 +1427,42 @@ round(aic, 1)</code></pre>
 </div>
 <div id="demo-forecast" class="section level2">
 <h2>5. Fields and forecasts</h2>
-<p>Refit M3 with the two forecast years included (<code>extra_time</code> tells <code>sdmTMB</code> to carry the fields forward into years with no data), and predict the spatiotemporal field on a 2-km grid for a few years:</p>
+<p>Refit M3 with the two forecast years included (<code>extra_time</code> tells <code>sdmTMB</code> to carry the fields forward into years with no data), and predict on a 2-km grid for a few years:</p>
 <pre class="r"><code>m3f &lt;- fit_st(&quot;ar1&quot;, extra_time = 2026:2027)
 grid &lt;- expand.grid(x_km = seq(1, 99, 2), y_km = seq(1, 79, 2), year = c(2019, 2022, 2025, 2027),
                     sage_c = 0, precip_z = 0)
 pred_grid &lt;- predict(m3f, newdata = grid)</code></pre>
+<p><code>predict()</code> returns the pieces of the linear predictor as separate columns: <code>est_non_rf</code> (the fixed effects), <code>omega_s</code> (the spatial field), <code>epsilon_st</code> (the spatiotemporal field), <code>est_rf</code> (the two fields added), and <code>est</code> (everything). A small function draws one field as a map, with the leks as dots:</p>
+<pre class="r"><code>gx &lt;- sort(unique(grid$x_km))
+gy &lt;- sort(unique(grid$y_km))
+pal_div &lt;- hcl.colors(65, &quot;Blue-Red 3&quot;)
+
+field_map &lt;- function(z, main, zl, legend_title = NULL) {
+  plot(NA, xlim = c(0, 100), ylim = c(0, 80), asp = 1, xaxs = &quot;i&quot;, yaxs = &quot;i&quot;, xlab = &quot;Easting (km)&quot;,
+       ylab = &quot;Northing (km)&quot;, main = main, cex.main = 1)
+  image(gx, gy, matrix(z, length(gx)), zlim = zl, col = pal_div, add = TRUE)
+  points(lk$x_km, lk$y_km, pch = 20, cex = 0.5)
+  box()
+  if (!is.null(legend_title)) {
+    at &lt;- round(seq(zl[1], zl[2], length.out = 5), 1)
+    legend(&quot;topright&quot;, legend = formatC(at, format = &quot;f&quot;, digits = 1), pch = 22, pt.cex = 1.5,
+           pt.bg = pal_div[c(1, 17, 33, 49, 65)], bg = &quot;white&quot;, cex = 0.7, title = legend_title)
+  }
+}</code></pre>
+<p>First the spatial field <span class="math inline">\(\omega_s\)</span>, which is the same in every year:</p>
+<pre class="r"><code>par(mar = c(4, 4, 2, 0.5))
+om &lt;- pred_grid$omega_s[pred_grid$year == 2025]
+field_map(om, &quot;Spatial field (every year)&quot;, zl = c(-1, 1) * max(abs(om)), &quot;spatial field&quot;)</code></pre>
+<p><img src="Week15_DynamicModels_files/figure-html/demo-omega-plot-1.png" width="528" style="display: block; margin: auto;" /></p>
+<p>Blue areas hold fewer birds in every year than their sagebrush cover and precipitation predict, and red areas hold more. This is the map that each year's departures are measured from. Then the spatiotemporal field <span class="math inline">\(\epsilon_{s,t}\)</span> in four years (the color scale here is narrower than on the map above):</p>
+<pre class="r"><code>zl &lt;- c(-1, 1) * max(abs(pred_grid$epsilon_st))             # same color limits in all four panels
+par(mfrow = c(2, 2), mar = c(4, 4, 2, 0.5))
+for (yr in c(2019, 2022, 2025, 2027)) {
+  field_map(pred_grid$epsilon_st[pred_grid$year == yr], if (yr &gt; 2025) paste(yr, &quot;(forecast)&quot;) else yr, zl,
+            if (yr == 2019) &quot;spatiotemporal field&quot;)
+}</code></pre>
 <p><img src="Week15_DynamicModels_files/figure-html/demo-fields-plot-1.png" width="912" style="display: block; margin: auto;" /></p>
-<p>Blue is fewer birds than habitat and precipitation predict, red is more. Patches persist for several years and move slowly, which is what <span class="math inline">\(\hat\rho =\)</span> 0.72 means on a map. The 2027 forecast is the 2025 map faded by <span class="math inline">\(\hat\rho^2 =\)</span> 0.52: with no new counts, the best guess for each departure is that it shrinks toward zero.</p>
+<p>Both fields are on the log scale. In these maps blue is fewer birds than habitat, precipitation, and the fixed spatial field <span class="math inline">\(\omega_s\)</span> predict, red is more. Patches persist for several years and move slowly, which is what <span class="math inline">\(\hat\rho =\)</span> 0.72 means on a map. The 2027 forecast is the 2025 map faded by <span class="math inline">\(\hat\rho^2 =\)</span> 0.52: with no new counts, the best guess for each departure is that it shrinks toward zero.</p>
 <p>Now the first question. The fitted model splits each lek's expected log count into a precipitation part, <span class="math inline">\(\hat\beta_2\,\text{precip}_{s,t}\)</span>, and the field. Averaged over leks, by year:</p>
 <pre class="r"><code>p_obs &lt;- predict(m3)
 p_obs$precip_part &lt;- tidy(m3)$estimate[3] * p_obs$precip_z
@@ -1438,10 +1472,10 @@ round(parts[parts$year %in% c(yr_peak, 2025), ], 2)</code></pre>
 ## 9  2019        0.28       0.14
 ## 15 2025       -0.52       0.03</code></pre>
 <p>Between 2019 and 2025 the mean log expected count fell by 0.91. Precipitation accounts for 0.80 of that and the spatiotemporal field for 0.10: 88% weather, 12% something else. District-wide, the drop is mostly weather. The 2025 map shows the few places where it isn't.</p>
-<p>For the forecast, future precipitation is unknown, so we use two scenarios again.<a href="#fn23" class="footnoteRef" id="fnref23"><sup>23</sup></a> <code>predict()</code> with <code>nsim</code> draws from the joint uncertainty in the coefficients and fields:</p>
+<p>For the forecast, future precipitation is unknown, so we use two scenarios again.<a href="#fn25" class="footnoteRef" id="fnref25"><sup>25</sup></a> <code>predict()</code> with <code>nsim</code> draws from the joint uncertainty in the coefficients and fields:</p>
 <pre class="r"><code>leks &lt;- unique(lk[, c(&quot;lek&quot;, &quot;x_km&quot;, &quot;y_km&quot;, &quot;sage_c&quot;)])
-new_avg &lt;- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # every lek in both years
-new_dry &lt;- transform(new_avg, precip_z = -1)
+new_avg &lt;- merge(leks, data.frame(year = 2026:2027, precip_z = 0))      # no shared columns, so every lek is paired with both years
+new_dry &lt;- transform(new_avg, precip_z = -1)                            # a copy with precipitation 1 SD below average
 set.seed(746)
 sim_avg &lt;- predict(m3f, newdata = new_avg, nsim = 500)                  # rows = lek-years, columns = draws
 sim_dry &lt;- predict(m3f, newdata = new_dry, nsim = 500)
@@ -1518,7 +1552,7 @@ round(rbind(forecast_err, mean = colMeans(forecast_err)), 1)      # mean absolut
 ## 2024 28.0 21.2 19.9 18.4 18.9
 ## 2025 14.5 10.0 10.1 12.3 13.1
 ## mean 28.2 21.6 21.1 20.1 20.7</code></pre>
-<p>Averaged over the seven forecasts, M3 has the smallest error (20.1 males per lek, against 28.2 for M0), in agreement with AIC. The margins among M1 to M4 are much smaller than AIC's, though, and M3 has the smallest error in only 3 of the seven years. Most of the gain over M0 comes from the permanent field <span class="math inline">\(\omega_s\)</span>: knowing which leks are always large is worth more to a forecast than knowing which were above expectation last year.<a href="#fn24" class="footnoteRef" id="fnref24"><sup>24</sup></a></p>
+<p>Averaged over the seven forecasts, M3 has the smallest error (20.1 males per lek, against 28.2 for M0), in agreement with AIC. The margins among M1 to M4 are much smaller than AIC's, though, and M3 has the smallest error in only 3 of the seven years. Most of the gain over M0 comes from the permanent field <span class="math inline">\(\omega_s\)</span>: knowing which leks are always large is worth more to a forecast than knowing which were above expectation last year.<a href="#fn26" class="footnoteRef" id="fnref26"><sup>26</sup></a></p>
 <blockquote>
 <p><strong>Question:</strong> M3 and M4 differ in one assumption: whether a local departure eventually fades (<span class="math inline">\(\rho &lt; 1\)</span>) or persists indefinitely (<span class="math inline">\(\rho = 1\)</span>). For a one-year forecast they perform about the same. Would you expect that to hold for a ten-year forecast? What would each model say about a lek that is far below expectation today?</p>
 </blockquote>
@@ -1536,7 +1570,7 @@ head(pikas, 3)</code></pre>
 ## 1  T001   2468 2018   1.03      0      0      1             1
 ## 2  T002   3108 2018   1.03      1      0      1             1
 ## 3  T003   2685 2018   1.03      1      1      1             1</code></pre>
-<p><code>temp_z</code> is that summer's mean temperature in SD units, the same for every patch in a year: a covariate that varies in time.<a href="#fn25" class="footnoteRef" id="fnref25"><sup>25</sup></a> The program's question: <strong>do hot summers raise the chance that a patch loses its pikas?</strong></p>
+<p><code>temp_z</code> is that summer's mean temperature in SD units, the same for every patch in a year: a covariate that varies in time.<a href="#fn27" class="footnoteRef" id="fnref27"><sup>27</sup></a> The program's question: <strong>do hot summers raise the chance that a patch loses its pikas?</strong></p>
 <p>The model, for patch <span class="math inline">\(i\)</span> in year <span class="math inline">\(t\)</span> with true state <span class="math inline">\(z_{i,t}\)</span>:</p>
 <p><span class="math display">\[\begin{aligned}
 \text{first year:} \quad &amp; z_{i,1} \sim \text{Bernoulli}(\psi_i),
@@ -1547,7 +1581,7 @@ head(pikas, 3)</code></pre>
   &amp; \text{logit}\,\varepsilon_t = e_0 + e_1\,\text{temp}_t\\
 \text{observation:} \quad &amp; y_{i,t,k} \sim \text{Bernoulli}(p\,z_{i,t})
 \end{aligned}\]</span></p>
-<p>An occupied patch goes extinct with probability <span class="math inline">\(\varepsilon_t\)</span>, which depends on that summer's temperature; an empty one is colonized with probability <span class="math inline">\(\gamma\)</span>; and each visit to an occupied patch detects pikas with probability <span class="math inline">\(p\)</span>. An empty patch never produces a detection.<a href="#fn26" class="footnoteRef" id="fnref26"><sup>26</sup></a> The temperature covariate is in the state equation, like precipitation in the <a href="#covariate-place">grouse model</a>.</p>
+<p>An occupied patch goes extinct with probability <span class="math inline">\(\varepsilon_t\)</span>, which depends on that summer's temperature; an empty one is colonized with probability <span class="math inline">\(\gamma\)</span>; and each visit to an occupied patch detects pikas with probability <span class="math inline">\(p\)</span>. An empty patch never produces a detection.<a href="#fn28" class="footnoteRef" id="fnref28"><sup>28</sup></a> The temperature covariate is in the state equation, like precipitation in the <a href="#covariate-place">grouse model</a>.</p>
 <pre class="r"><code>years &lt;- sort(unique(pikas$year))
 n_yr &lt;- length(years)
 n_patch &lt;- length(unique(pikas$patch))
@@ -1756,12 +1790,14 @@ for (t in 2:n_yr) psi_hat[, t] &lt;- psi_hat[, t - 1] * (1 - eps_hat(temp[t - 1]
 <li id="fn18"><p>What <code>glmmTMB</code> can and can't do here, taking the <a href="#vs-ar1">three models</a> in turn. <em>AR(1) errors:</em> yes. Without a covariate, <code>glmmTMB(y ~ 1 + ar1(year_f + 0 | pop))</code> (an AR(1) random effect plus the residual) is this state-space model and gives the same likelihood. Add a covariate, <code>y ~ w + ar1(...)</code>, and it is regression with AR(1) errors: the covariate moves that year's mean only and its effect is <em>not</em> carried forward. <em>Lagged response:</em> yes, by putting last year's observed count in the formula as a predictor, <code>y ~ y_lag + w</code>. That is the one-step-ahead fit of <a href="#one-noise">section 2</a>, the same as <code>lm()</code>, so it carries the covariate forward but has no observation error. <em>The state-space model with a covariate:</em> no. Its mean depends on last year's <em>hidden</em> state, which is not a column of the data, and a formula has no way to say that. Written out, the covariate's effect on the mean is <span class="math inline">\(c\,(w_t + b\,w_{t-1} + b^2 w_{t-2} + \dots)\)</span>, with the same <span class="math inline">\(b\)</span> that sets the AR(1) correlation, and <code>glmmTMB</code> can't tie a coefficient to a correlation parameter. Adding lagged covariates with free coefficients (<code>y ~ w + w_lag1 + w_lag2 + ar1(...)</code>) approximates it. Fitting it exactly takes the Kalman filter or <code>RTMB</code>. See also <a href="Week12_MixedModels.html#lagged-response">AR errors or a lagged response?</a> on the Week 12 page.<a href="#fnref18">↩</a></p></li>
 <li id="fn19"><p>Kalman published the filter in 1960 for tracking and navigation; it was used to estimate spacecraft position in the Apollo program. The smoothed estimates in <a href="#smoothing">section 4</a> come from a second pass that runs backward through the series (the Rauch-Tung-Striebel smoother), which the Laplace approximation reproduces naturally.<a href="#fnref19">↩</a></p></li>
 <li id="fn20"><p>Simulated; the script is <a href="rcode/sim_Week15_leks.R">sim_Week15_leks.R</a>. <code>eps_true</code> is the true value of the year-to-year field at each lek, kept for checking.<a href="#fnref20">↩</a></p></li>
-<li id="fn21"><p><code>sdmTMB</code> calls the AR(1) coefficient <code>rho</code> (it is <span class="math inline">\(\phi\)</span> on the <a href="Week12_MixedModels.html#ar1">Week 12 page</a>) and uses <code>phi</code> for the negative binomial's size parameter. Its <code>sigma_O</code> is <span class="math inline">\(\sigma_s\)</span> and <code>sigma_E</code> is <span class="math inline">\(\sigma_{st}\)</span>.<a href="#fnref21">↩</a></p></li>
-<li id="fn22"><p>To let a covariate's effect persist in a model of this form, add lagged copies of the covariate (<code>precip_lag1</code>, <code>precip_lag2</code>) as predictors, or fit a model with the covariate inside the state equation (<code>RTMB</code>, or the <code>tinyVAST</code> package's time-series terms).<a href="#fnref22">↩</a></p></li>
-<li id="fn23"><p>The 2026 count depends on spring 2025 precipitation, which the agency would already have. It isn't in this data set, so both forecast years use scenarios.<a href="#fnref23">↩</a></p></li>
-<li id="fn24"><p>This scheme is sometimes called leave-future-out cross-validation; <code>sdmTMB_cv()</code> can do it when given fold ids that follow time. The held-out years use their observed precipitation, which is fair, since <code>precip_z</code> is the previous spring's value and is known before the count.<a href="#fnref24">↩</a></p></li>
-<li id="fn25"><p>Simulated; the script is <a href="rcode/sim_Week15_pikas.R">sim_Week15_pikas.R</a>, and <code>occupied_true</code> is the true state. The model is from MacKenzie et al. (2003, <em>Ecology</em> 84: 2200-2207).<a href="#fnref25">↩</a></p></li>
-<li id="fn26"><p>So the model assumes no false positives, and that a patch's state doesn't change between visits within a summer (the &quot;closure&quot; assumption). Old hay piles mistaken for fresh ones would violate the first.<a href="#fnref26">↩</a></p></li>
+<li id="fn21"><p>The <span class="math inline">\(\sqrt{1-\rho^2}\)</span> scales the shocks so that the field has the same SD, <span class="math inline">\(\sigma_{st}\)</span>, in every year, whatever the value of <span class="math inline">\(\rho\)</span>. Setting <span class="math inline">\(\rho = 0\)</span> gives M2.<a href="#fnref21">↩</a></p></li>
+<li id="fn22"><p><code>sdmTMB</code> calls the AR(1) coefficient <code>rho</code> (it is <span class="math inline">\(\phi\)</span> on the <a href="Week12_MixedModels.html#ar1">Week 12 page</a>) and uses <code>phi</code> for the negative binomial's size parameter. Its <code>sigma_O</code> is <span class="math inline">\(\sigma_s\)</span> and <code>sigma_E</code> is <span class="math inline">\(\sigma_{st}\)</span>.<a href="#fnref22">↩</a></p></li>
+<li id="fn23"><p>So <code>sigma_E</code> can't be compared between M3 and M4. M4 is also not M3 with <span class="math inline">\(\rho\)</span> fixed at 1, because the <span class="math inline">\(\sqrt{1-\rho^2}\)</span> scaling would then remove the shocks. With a random walk, <span class="math inline">\(\omega_s\)</span> and the first year's field do nearly the same job and are only weakly separated by the data.<a href="#fnref23">↩</a></p></li>
+<li id="fn24"><p>To let a covariate's effect persist in a model of this form, add lagged copies of the covariate (<code>precip_lag1</code>, <code>precip_lag2</code>) as predictors, or fit a model with the covariate inside the state equation (<code>RTMB</code>, or the <code>tinyVAST</code> package's time-series terms).<a href="#fnref24">↩</a></p></li>
+<li id="fn25"><p>The 2026 count depends on spring 2025 precipitation, which the agency would already have. It isn't in this data set, so both forecast years use scenarios.<a href="#fnref25">↩</a></p></li>
+<li id="fn26"><p>This scheme is sometimes called leave-future-out cross-validation; <code>sdmTMB_cv()</code> can do it when given fold ids that follow time. The held-out years use their observed precipitation, which is fair, since <code>precip_z</code> is the previous spring's value and is known before the count.<a href="#fnref26">↩</a></p></li>
+<li id="fn27"><p>Simulated; the script is <a href="rcode/sim_Week15_pikas.R">sim_Week15_pikas.R</a>, and <code>occupied_true</code> is the true state. The model is from MacKenzie et al. (2003, <em>Ecology</em> 84: 2200-2207).<a href="#fnref27">↩</a></p></li>
+<li id="fn28"><p>So the model assumes no false positives, and that a patch's state doesn't change between visits within a summer (the &quot;closure&quot; assumption). Old hay piles mistaken for fresh ones would violate the first.<a href="#fnref28">↩</a></p></li>
 </ol>
 </div>
 

@@ -609,7 +609,7 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Mon., Nov. 30, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide, guide PDF not re-knit), Tuesday and Wednesday to come; Week 16 built and committed; Week 1-9 pages built after the fact).
+Snapshot: Tue., Dec. 1, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built and committed; Week 1-9 pages built after the fact).
 
 - **Week 16 (Mon., Dec. 7 only), built Nov. 25, not yet taught, not
   committed:** course wrap-up. Tuesday is project presentations, no
@@ -853,6 +853,22 @@ Snapshot: Mon., Nov. 30, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 
       `#gam-terms` and the `#choosing` table on
       `Bonus_SmoothsAndCovariance` (both re-rendered; only the width
       lines changed in their HTML).
+  - **Demo edits, Dec. 1 (rendered and pushed):** `#demo-models`
+    gives both field recursions as `sdmTMB` defines them (checked
+    against its model-description vignette): AR(1) with the
+    $\sqrt{1-\rho^2}$ scaling (stationary, SD $\sigma_{st}$ every
+    year), random walk $\epsilon_{s,t} = \epsilon_{s,t-1} +
+    \eta_{s,t}$ (variance grows, `sigma_E` is the SD of one year's
+    change, not comparable with M3's), plus how the two forecast.
+    `#demo-forecast` lists `predict()`'s columns, has a visible
+    `field_map()` function, a new map of the fixed spatial field
+    $\omega_s$ (figure `demo-omega-plot`), then the four yearly maps
+    of `epsilon_st` alone; the two figures have separate color scales
+    (a shared one washed out the yearly maps). The map code is visible
+    at the instructor's request, an exception to the hidden
+    figure-code rule. Comments explain `merge()` (cross join) and
+    `transform()` in the forecast chunk. Script and guide match; the
+    script's new map code was run on its own, not end to end.
   - **Build choices (reported to the instructor, no objection so
     far):** `RTMB` is featured as the third
     likelihood route (students need it installed); `MARSS` is a
