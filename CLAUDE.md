@@ -609,13 +609,14 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Tue., Dec. 1, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built and committed; Week 1-9 pages built after the fact).
+Snapshot: Wed., Dec. 2, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2, pushed, not yet taught; Week 1-9 pages built after the fact).
 
-- **Week 16 (Mon., Dec. 7 only), built Nov. 25, not yet taught, not
-  committed:** course wrap-up. Tuesday is project presentations, no
-  class Wednesday. Page `Week16_WhereToGoNext.Rmd`, one H1 `#next`:
-  what the course covered `#review` (workflow figure, week-by-box
-  table), from coursework to a real analysis `#practice` (explain /
+- **Week 16 (Mon., Dec. 7 only), built Nov. 25, revised Dec. 2, not
+  yet taught:** course wrap-up. Tuesday is project presentations, no
+  class Wednesday. Page `Week16_WhereToGoNext.Rmd`, no H1 (see the
+  Dec. 2 entry below), numbered H2 sections:
+  what the course covered `#review` (week-by-box
+  table), towards real data analysis `#practice` (explain /
   predict / decide table), math tools `#math`, causal inference
   `#causal` (methods table; plug for NRES 701A, Spring 2027, with Todd
   Steury, https://kevintshoemaker.github.io/Causal-Inference/),
@@ -630,12 +631,41 @@ Snapshot: Tue., Dec. 1, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
   others their DOI. The Schaub and Kéry IPM book is cited without a
   link (no DOI found). **To confirm with the instructor:** the NRES
   779 title (*Bayesian Hierarchical Modeling*, from a student's
-  GitHub repo, not the catalog). The figure in
-  `Week16_WhereToGoNext_files/` needs `git add -f` at commit. Navbar
+  GitHub repo, not the catalog). Navbar
   entry inserted into the current pages; schedule links the page.
   Committed and pushed Nov. 25 (99ccd2f7). Same day: `Syllabus.docx`
   schedule table synced to `CourseSchedule.csv` (Nov. 9, 23, 30 rows)
-  and `Syllabus.pdf` re-exported through Word as the final version.
+  and `Syllabus.pdf` re-exported through Word as the final version
+  (its "subject to change" note was removed later, aeeace05).
+  - **Added Nov. 25-28:** a paragraph near the top of `#bayes` tying
+    hierarchical Bayesian models to Week 15's state-space models
+    (footnote: `#identifiability`, Auger-Méthé et al. 2021), and a
+    subsection `#ml-python` on knowing some Python (R is capable and
+    stronger for statistical modeling; deep learning and pretrained
+    models are developed in Python; the goal is reading and modifying
+    Python, not switching).
+  - **Instructor revision pass, Dec. 2 (9c8662ee), current
+    structure:** the instructor rewrote the intro and section 1 in
+    his own voice (first person, exclamation points; keep them) and
+    removed the H1 `#next`, the workflow figure, and the section 1
+    question. Don't add any of them back. The page has no figures,
+    so there is no `_files/` folder; the `draw_workflow()` helper is
+    gone. The schedule links the page with no anchor. Section 1 now
+    names two ideas to carry forward: modeling dependencies among
+    observations, and a penalty is a prior. Section 2 was retitled
+    "Towards real data analysis". Instructor names were taken off
+    the NRES 701A line. Tidying was limited to typos, wrapping, and
+    light grammar.
+  - **Guide:** no General section (per the Nov. 28 rule); *Filter by
+    Hand* is mentioned only as optional; section 1 has no page
+    question, with a spoken fallback (which workflow box got the
+    least time in your project); budgets 6/6/5/8/8/8 min.
+  - **Instrumental-variables row** (`#causal` table, "distance to a
+    hatchery as a source of variation in stocking"): explained to the
+    instructor in chat Dec. 1 as hypothetical (trout stocking and
+    native frogs), with a weak exclusion argument (distance is tied
+    to elevation and road access). A swap (hunting-permit lotteries)
+    or a caveat footnote was offered, not requested.
 
 - **Week 15 (Nov. 30-Dec. 2), built Nov. 23, not yet taught:** dynamic
   models, the last content week. Monday lecture, Tuesday demo (no Lab
