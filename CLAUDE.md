@@ -18,8 +18,10 @@ spatial).
   between. The schedule of record is `CourseSchedule.csv`.
 - **Branch:** work happens on `gh-pages`.
 - **R:** `Rscript` isn't on the bash PATH; use
-  `"/c/Program Files/R/R-4.5.1/bin/Rscript.exe"`. Pandoc is 1.17 (no
-  Lua filters or fenced divs).
+  `"/c/Program Files/R/R-4.5.1/bin/Rscript.exe"`. Pandoc is 3.14 (the
+  instructor upgraded it from 1.17 on Dec. 7, 2026). Pages rendered
+  before then used 1.17, so a first re-render gives a large HTML diff;
+  check tables, footnotes, and header anchors after one.
 
 **Idea bank** (check it when building WODs and labs):
 https://docs.google.com/document/d/1ZF8rx3dUwppj6ZV4sJ4vJ53XgG-0V9BNKyDwp-7W4D4/edit
@@ -674,12 +676,11 @@ Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
     against the course page). The last discussion prompt was reworded
     by the instructor (technique for your thesis, plan for getting
     started). Guide synced (budgets 5/8/5/8/8/8).
-  - **Pandoc changed:** `rmarkdown::pandoc_version()` reported 3.14
-    on Dec. 7, not 1.17. The page rendered correctly (tables full
-    width, 11 footnotes), but the HTML diff was large, and notes in
-    this file that depend on pandoc 1.17 (table widths from separator
-    dashes, `{#id}` after code spans, no fenced divs) may no longer
-    hold. Not investigated.
+  - **Pandoc upgraded to 3.14 (instructor, Dec. 7):** this page was
+    the first rendered with it and came out correctly (tables full
+    width, 11 footnotes), with a large HTML diff. Notes in this file
+    written for pandoc 1.17 (table widths from separator dashes,
+    `{#id}` after code spans) have not been rechecked under 3.14.
   - **Instrumental-variables row** (`#causal` table, "distance to a
     hatchery as a source of variation in stocking"): explained to the
     instructor in chat Dec. 1 as hypothetical (trout stocking and
