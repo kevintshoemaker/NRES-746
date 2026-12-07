@@ -609,7 +609,7 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Wed., Dec. 2, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2, pushed, not yet taught; Week 1-9 pages built after the fact).
+Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2 and Dec. 7, pushed, no as-taught report yet; Week 1-9 pages built after the fact).
 
 - **Week 16 (Mon., Dec. 7 only), built Nov. 25, revised Dec. 2, not
   yet taught:** course wrap-up. Tuesday is project presentations, no
@@ -660,6 +660,26 @@ Snapshot: Wed., Dec. 2, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
     Hand* is mentioned only as optional; section 1 has no page
     question, with a spoken fallback (which workflow box got the
     least time in your project); budgets 6/6/5/8/8/8 min.
+  - **Instructor edits and embedded prompts, Dec. 7 (lecture day):**
+    the instructor removed the week-by-box table from `#review`,
+    reworded several passages, and left three bracketed "claude"
+    prompts in the `.Rmd`, all answered and removed: an adaptive
+    management paragraph after the decision paragraph in `#practice`
+    (Williams 2011, DOI checked; waterfowl harvest since 1995 from
+    memory); a bold-lead passage "Ask where the result applies" on
+    internal vs. external validity (external validity is what most
+    models are for; it comes mostly from design; Yates et al. 2018,
+    DOI checked); and a link to Fan Li's Duke STA 640 causal
+    inference course in the `#causal` resources (topics checked
+    against the course page). The last discussion prompt was reworded
+    by the instructor (technique for your thesis, plan for getting
+    started). Guide synced (budgets 5/8/5/8/8/8).
+  - **Pandoc changed:** `rmarkdown::pandoc_version()` reported 3.14
+    on Dec. 7, not 1.17. The page rendered correctly (tables full
+    width, 11 footnotes), but the HTML diff was large, and notes in
+    this file that depend on pandoc 1.17 (table widths from separator
+    dashes, `{#id}` after code spans, no fenced divs) may no longer
+    hold. Not investigated.
   - **Instrumental-variables row** (`#causal` table, "distance to a
     hatchery as a source of variation in stocking"): explained to the
     instructor in chat Dec. 1 as hypothetical (trout stocking and
