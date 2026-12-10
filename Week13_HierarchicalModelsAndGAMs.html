@@ -14,6 +14,7 @@
 
 <title>Week 13: Bayesian Hierarchical Models, Splines, and GAMs</title>
 
+<script src="site_libs/header-attrs-2.29/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/flatly.min.css" rel="stylesheet" />
@@ -619,64 +620,254 @@ div.tocify {
 
 
 
-<h1 class="title toc-ignore">Week 13: Bayesian Hierarchical Models, Splines, and GAMs</h1>
+<h1 class="title toc-ignore">Week 13: Bayesian Hierarchical Models,
+Splines, and GAMs</h1>
 <h4 class="author">NRES 746</h4>
-<h4 class="date">Nov. 16-18, 2026</h4>
+<h4 class="date">Nov. 16-18, 2026</h4>
 
 </div>
 
 
 <p><a href="#ai-use">How this page was made</a></p>
-<p>R code from this page is also in the <a href="lecture_notes/CODE_Week13_HierarchicalModelsAndGAMs.R">companion script</a>. Packages: <code>mvtnorm</code>, <code>lme4</code>, <code>cmdstanr</code>, <code>posterior</code>, <code>brms</code>, <code>splines</code> (comes with R), <code>mgcv</code>. The reference handout <a href="lecture_notes/NOTES_Reference_BayesianMixedModelSyntax.pdf"><em>Bayesian mixed models in R: brms and rstanarm</em></a> gives the syntax for random effects, priors, residual correlation, and GLMMs in both packages.</p>
+<p>R code from this page is also in the <a
+href="lecture_notes/CODE_Week13_HierarchicalModelsAndGAMs.R">companion
+script</a>. Packages: <code>mvtnorm</code>, <code>lme4</code>,
+<code>cmdstanr</code>, <code>posterior</code>, <code>brms</code>,
+<code>splines</code> (comes with R), <code>mgcv</code>. The reference
+handout <a
+href="lecture_notes/NOTES_Reference_BayesianMixedModelSyntax.pdf"><em>Bayesian
+mixed models in R: brms and rstanarm</em></a> gives the syntax for
+random effects, priors, residual correlation, and GLMMs in both
+packages.</p>
 <div id="bayesian-hierarchical" class="section level1">
 <h1>Bayesian hierarchical models</h1>
-<p>Last week we fit mixed models by maximum likelihood; this week we go Bayesian! This part defines what makes a model 'hierarchical', works through partial pooling (a major advantage of hierarchical models), and then fits the drought random slope model by MCMC using <code>brms</code> (with a bonus section in Stan).</p>
+<p>Last week we fit mixed models by maximum likelihood; this week we go
+Bayesian! This part defines what makes a model ‘hierarchical’, works
+through partial pooling (a major advantage of hierarchical models), and
+then fits the drought random slope model by MCMC using <code>brms</code>
+(with a bonus section in Stan).</p>
 <div id="what-hierarchical" class="section level2">
 <h2>1. What makes a model hierarchical?</h2>
-<p>A <strong>hierarchical model</strong> is composed of two or more layers. The data are described conditional on some unobserved quantities, and those quantities are in turn drawn from a probability distribution whose parameters (often called <em>hyperparameters</em>) are also estimated from the data.</p>
-<p>For the drought data used below (the <a href="Week12_MixedModels.html#random-slopes">random slope</a> example):</p>
+<p>A <strong>hierarchical model</strong> is composed of two or more
+layers. The data are described conditional on some unobserved
+quantities, and those quantities are in turn drawn from a probability
+distribution whose parameters (often called <em>hyperparameters</em>)
+are also estimated from the data.</p>
+<p>For the drought data used below (the <a
+href="Week12_MixedModels.html#random-slopes">random slope</a>
+example):</p>
 <ul>
-<li><strong>data layer:</strong> each ring width is Normal around its own stand's regression line, <span class="math inline">\(\text{width}_{jt} \sim \text{Normal}(\mu_a + a_j + (\mu_b + b_j)\,x_{jt},\ \sigma_e^2)\)</span>;</li>
-<li><strong>group layer:</strong> the stand deviations come from one shared distribution, <span class="math inline">\((a_j, b_j) \sim \text{MVN}(0, G)\)</span>;</li>
-<li><strong>parameters:</strong> <span class="math inline">\(\mu_a\)</span>, <span class="math inline">\(\mu_b\)</span>, <span class="math inline">\(G\)</span>, and <span class="math inline">\(\sigma_e\)</span> are estimated (and in a Bayesian model, each gets a prior).</li>
+<li><strong>data layer:</strong> each ring width is Normal around its
+own stand’s regression line, <span
+class="math inline">\(\text{width}_{jt} \sim \text{Normal}(\mu_a + a_j +
+(\mu_b + b_j)\,x_{jt},\ \sigma_e^2)\)</span>;</li>
+<li><strong>group layer:</strong> the stand deviations come from one
+shared distribution, <span class="math inline">\((a_j, b_j) \sim
+\text{MVN}(0, G)\)</span>;</li>
+<li><strong>parameters:</strong> <span
+class="math inline">\(\mu_a\)</span>, <span
+class="math inline">\(\mu_b\)</span>, <span
+class="math inline">\(G\)</span>, and <span
+class="math inline">\(\sigma_e\)</span> are estimated (and in a Bayesian
+model, each gets a prior).</li>
 </ul>
-<p>A directed acyclic graph (DAG) shows these layers as levels, stacked from the data up. This one uses the priors from the <a href="#brms">brms fit</a>:</p>
+<p>A directed acyclic graph (DAG) shows these layers as levels, stacked
+from the data up. This one uses the priors from the <a href="#brms">brms
+fit</a>:</p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/dag-random-slope-1.png" width="768" style="display: block; margin: auto;" /></p>
-<p>Each arrow points from a quantity to one whose distribution is written in terms of it. Open circles are unknowns the model estimates, the shaded oval is the data, the shaded square is a measured covariate (precipitation), and white boxes are prior settings we choose. A rectangle (a <em>plate</em>) means &quot;repeat what's inside&quot;: once per stand, and within each stand once per year.<a href="#fn1" class="footnoteRef" id="fnref1"><sup>1</sup></a></p>
-<p>Read from the bottom up. Each ring width (level 1) depends on its stand's deviations <span class="math inline">\((a_j, b_j)\)</span> (level 2), and every stand's deviations depend on the same <span class="math inline">\(\sigma_a\)</span>, <span class="math inline">\(\sigma_b\)</span>, and <span class="math inline">\(\rho_{ab}\)</span> (level 3). That shared level is what makes the model hierarchical. The mean intercept and slope and the residual SD are shared too, but they act on the data directly, so their arrows skip level 2.</p>
-<p>Categories/groups are only one kind of unobserved layer. In a spatial model it is a surface over the landscape, with nearby sites more alike than distant ones (a Gaussian process like the one in <a href="#gp">Gaussian processes</a>, with distance in place of temperature). In capture-recapture and occupancy models it is each animal's or site's true state (alive or dead, occupied or not), with one process describing how the state changes (survival) and another describing what we see given the state (detection). What these models share is a model for the data given something we never observe directly, plus a model for that unobserved thing.</p>
-<p>Every model with random effects is hierarchical; &quot;mixed model&quot; and &quot;multilevel model&quot; are other names for this kind. The reverse doesn't hold: the occupancy and state-space models above are hierarchical, but nobody calls them 'mixed models'.</p>
-<p>The stand intercepts and slopes in the data layer have the same function as a fixed intercept and slope, but they are treated as random draws from a population of stands. This is in contrast to the fixed effects, which are treated as separate and independently estimated unknown constants.</p>
-<p>One clarification: the above definition might make it seem like every Bayesian model should be hierarchical - after all, a prior is like a second 'layer'. However, a prior doesn't by itself make a model hierarchical. Compare two Bayesian models for the drought slopes (leaving the intercepts aside). Both give each stand its own slope <span class="math inline">\(b_j\)</span> in the data layer; they differ in where the prior on <span class="math inline">\(b_j\)</span> comes from.</p>
+<p>Each arrow points from a quantity to one whose distribution is
+written in terms of it. Open circles are unknowns the model estimates,
+the shaded oval is the data, the shaded square is a measured covariate
+(precipitation), and white boxes are prior settings we choose. A
+rectangle (a <em>plate</em>) means “repeat what’s inside”: once per
+stand, and within each stand once per year.<a href="#fn1"
+class="footnote-ref" id="fnref1"><sup>1</sup></a></p>
+<p>Read from the bottom up. Each ring width (level 1) depends on its
+stand’s deviations <span class="math inline">\((a_j, b_j)\)</span>
+(level 2), and every stand’s deviations depend on the same <span
+class="math inline">\(\sigma_a\)</span>, <span
+class="math inline">\(\sigma_b\)</span>, and <span
+class="math inline">\(\rho_{ab}\)</span> (level 3). That shared level is
+what makes the model hierarchical. The mean intercept and slope and the
+residual SD are shared too, but they act on the data directly, so their
+arrows skip level 2.</p>
+<p>Categories/groups are only one kind of unobserved layer. In a spatial
+model it is a surface over the landscape, with nearby sites more alike
+than distant ones (a Gaussian process like the one in <a
+href="#gp">Gaussian processes</a>, with distance in place of
+temperature). In capture-recapture and occupancy models it is each
+animal’s or site’s true state (alive or dead, occupied or not), with one
+process describing how the state changes (survival) and another
+describing what we see given the state (detection). What these models
+share is a model for the data given something we never observe directly,
+plus a model for that unobserved thing.</p>
+<p>Every model with random effects is hierarchical; “mixed model” and
+“multilevel model” are other names for this kind. The reverse doesn’t
+hold: the occupancy and state-space models above are hierarchical, but
+nobody calls them ‘mixed models’.</p>
+<p>The stand intercepts and slopes in the data layer have the same
+function as a fixed intercept and slope, but they are treated as random
+draws from a population of stands. This is in contrast to the fixed
+effects, which are treated as separate and independently estimated
+unknown constants.</p>
+<p>One clarification: the above definition might make it seem like every
+Bayesian model should be hierarchical - after all, a prior is like a
+second ‘layer’. However, a prior doesn’t by itself make a model
+hierarchical. Compare two Bayesian models for the drought slopes
+(leaving the intercepts aside). Both give each stand its own slope <span
+class="math inline">\(b_j\)</span> in the data layer; they differ in
+where the prior on <span class="math inline">\(b_j\)</span> comes
+from.</p>
 <ul>
-<li><strong>One layer (stand as a fixed factor):</strong> <span class="math inline">\(b_j \sim \text{Normal}(0, 1)\)</span> for each stand. We choose the prior's mean and SD before seeing the data. Each stand's slope is estimated completely separately, learning nothing from the data collected at the other stands. A Normal(0, 1) prior is so wide (slopes are about 0.25 mm per 10 cm) that S12's estimate is close to its own least-squares slope. The result: no 'pooling' of information!</li>
-<li><strong>Two layers (stand as a random effect):</strong> <span class="math inline">\(b_j \sim \text{Normal}(\mu_b, \sigma_b^2)\)</span>, where the mean slope <span class="math inline">\(\mu_b\)</span> and the among-stand SD <span class="math inline">\(\sigma_b\)</span> are unknown and get priors of their own (hyperpriors), such as <span class="math inline">\(\sigma_b \sim \text{half-Normal}(0, 0.3)\)</span> in the <a href="#brms">brms fit</a>. Now all 12 stands together tell us how much slopes vary. If the stands with long records have similar slopes, <span class="math inline">\(\sigma_b\)</span> is small and S12's slope is pulled strongly toward <span class="math inline">\(\mu_b\)</span>; if they differ a lot, <span class="math inline">\(\sigma_b\)</span> is large and S12 keeps more of its own slope. This is the idea of <a href="#partial-pooling">partial pooling</a> of information.</li>
+<li><strong>One layer (stand as a fixed factor):</strong> <span
+class="math inline">\(b_j \sim \text{Normal}(0, 1)\)</span> for each
+stand. We choose the prior’s mean and SD before seeing the data. Each
+stand’s slope is estimated completely separately, learning nothing from
+the data collected at the other stands. A Normal(0, 1) prior is so wide
+(slopes are about 0.25 mm per 10 cm) that S12’s estimate is close to its
+own least-squares slope. The result: no ‘pooling’ of information!</li>
+<li><strong>Two layers (stand as a random effect):</strong> <span
+class="math inline">\(b_j \sim \text{Normal}(\mu_b,
+\sigma_b^2)\)</span>, where the mean slope <span
+class="math inline">\(\mu_b\)</span> and the among-stand SD <span
+class="math inline">\(\sigma_b\)</span> are unknown and get priors of
+their own (hyperpriors), such as <span class="math inline">\(\sigma_b
+\sim \text{half-Normal}(0, 0.3)\)</span> in the <a href="#brms">brms
+fit</a>. Now all 12 stands together tell us how much slopes vary. If the
+stands with long records have similar slopes, <span
+class="math inline">\(\sigma_b\)</span> is small and S12’s slope is
+pulled strongly toward <span class="math inline">\(\mu_b\)</span>; if
+they differ a lot, <span class="math inline">\(\sigma_b\)</span> is
+large and S12 keeps more of its own slope. This is the idea of <a
+href="#partial-pooling">partial pooling</a> of information.</li>
 </ul>
-<p>The data layer is the same in both models. The difference is who sets the prior's SD -- either we choose it (no partial pooling) or we let the data determine how strongly each stand is pulled toward the others (partial pooling). As DAGs (intercepts left out, as above):</p>
+<p>The data layer is the same in both models. The difference is who sets
+the prior’s SD – either we choose it (no partial pooling) or we let the
+data determine how strongly each stand is pulled toward the others
+(partial pooling). As DAGs (intercepts left out, as above):</p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/dag-contrast-1.png" width="864" style="display: block; margin: auto;" /></p>
-<p>On the left, the arrow into <span class="math inline">\(b_j\)</span> comes straight from a box of numbers we chose. Nothing estimated sits above the slopes, so one stand's data can't change another stand's slope. On the right, every <span class="math inline">\(b_j\)</span> has the same two estimated parents, <span class="math inline">\(\mu_b\)</span> and <span class="math inline">\(\sigma_b\)</span>. Each stand's data inform <span class="math inline">\(\mu_b\)</span> and <span class="math inline">\(\sigma_b\)</span>, and those in turn inform every other stand's slope. Both models share <span class="math inline">\(\sigma_e\)</span> across stands, but a shared residual SD doesn't pool the slopes.</p>
-<p>One misconception that I had for a long time is that a 'hierarchical model' necessarily has more than one probability distribution contributing to the likelihood. This isn't actually true: integrating out a layer can collapse the hierarchy into a single distribution (often but not always a multivariate Normal). For example, a Normal random intercept plus Normal noise gives a single multivariate Normal for all the observations (the <a href="Week11_LinearModelsAndVariance.html#random-intercept">block-diagonal <span class="math inline">\(V\)</span></a>). Similarly, a Poisson count whose rate varies according to a gamma distribution gives the <a href="Week4_ProbabilityDistributions.html#compounding">negative binomial</a>. In both cases the model can be written in a layered (<em>conditional</em>) form, with the unobserved stand effects or rates, or in a collapsed (<em>marginal</em>) form, with those integrated out. For the same data the two give the same likelihood and the same estimates of the shared parameters.</p>
-<p>So is the marginal form hierarchical? If it came from integrating out a layer, it is still hierarchical since it is the same model, written a different way. <a href="#fn2" class="footnoteRef" id="fnref2"><sup>2</sup></a> <code>lmer()</code> maximizes the marginal likelihood, and we still call a random intercept model fit with <code>lmer()</code> 'hierarchical'. The hierarchical structure is just folded into <span class="math inline">\(V\)</span>: the within-stand correlation is <span class="math inline">\(\sigma_a^2 / (\sigma_a^2 + \sigma_e^2)\)</span>, and <span class="math inline">\(\sigma_a\)</span> is still the SD of the stand effects.<a href="#fn3" class="footnoteRef" id="fnref3"><sup>3</sup></a></p>
-<p>In practice the layered form is usually worth writing down anyway: it says where the extra variation and correlation come from (e.g., differences among stands), and it is the only form that gives an estimate for each stand (resulting in shrinkage/partial-pooling).</p>
+<p>On the left, the arrow into <span class="math inline">\(b_j\)</span>
+comes straight from a box of numbers we chose. Nothing estimated sits
+above the slopes, so one stand’s data can’t change another stand’s
+slope. On the right, every <span class="math inline">\(b_j\)</span> has
+the same two estimated parents, <span
+class="math inline">\(\mu_b\)</span> and <span
+class="math inline">\(\sigma_b\)</span>. Each stand’s data inform <span
+class="math inline">\(\mu_b\)</span> and <span
+class="math inline">\(\sigma_b\)</span>, and those in turn inform every
+other stand’s slope. Both models share <span
+class="math inline">\(\sigma_e\)</span> across stands, but a shared
+residual SD doesn’t pool the slopes.</p>
+<p>One misconception that I had for a long time is that a ‘hierarchical
+model’ necessarily has more than one probability distribution
+contributing to the likelihood. This isn’t actually true: integrating
+out a layer can collapse the hierarchy into a single distribution (often
+but not always a multivariate Normal). For example, a Normal random
+intercept plus Normal noise gives a single multivariate Normal for all
+the observations (the <a
+href="Week11_LinearModelsAndVariance.html#random-intercept">block-diagonal
+<span class="math inline">\(V\)</span></a>). Similarly, a Poisson count
+whose rate varies according to a gamma distribution gives the <a
+href="Week4_ProbabilityDistributions.html#compounding">negative
+binomial</a>. In both cases the model can be written in a layered
+(<em>conditional</em>) form, with the unobserved stand effects or rates,
+or in a collapsed (<em>marginal</em>) form, with those integrated out.
+For the same data the two give the same likelihood and the same
+estimates of the shared parameters.</p>
+<p>So is the marginal form hierarchical? If it came from integrating out
+a layer, it is still hierarchical since it is the same model, written a
+different way. <a href="#fn2" class="footnote-ref"
+id="fnref2"><sup>2</sup></a> <code>lmer()</code> maximizes the marginal
+likelihood, and we still call a random intercept model fit with
+<code>lmer()</code> ‘hierarchical’. The hierarchical structure is just
+folded into <span class="math inline">\(V\)</span>: the within-stand
+correlation is <span class="math inline">\(\sigma_a^2 / (\sigma_a^2 +
+\sigma_e^2)\)</span>, and <span class="math inline">\(\sigma_a\)</span>
+is still the SD of the stand effects.<a href="#fn3" class="footnote-ref"
+id="fnref3"><sup>3</sup></a></p>
+<p>In practice the layered form is usually worth writing down anyway: it
+says where the extra variation and correlation come from (e.g.,
+differences among stands), and it is the only form that gives an
+estimate for each stand (resulting in shrinkage/partial-pooling).</p>
 </div>
 <div id="pooling-by-hand" class="section level2">
 <h2>2. Partial pooling by hand</h2>
-<p>Before fitting anything, here is what partial pooling does to a single group. A random intercept model estimates each group's mean by pulling its own sample mean toward the overall mean. For group <span class="math inline">\(j\)</span>, with <span class="math inline">\(n_j\)</span> observations and sample mean <span class="math inline">\(\bar y_j\)</span>, the estimated group mean (<span class="math inline">\(\theta_j = \mu + a_j\)</span>) is</p>
-<p><span class="math display">\[\hat\theta_j = \hat\mu + w_j(\bar y_j - \hat\mu), \qquad
+<p>Before fitting anything, here is what partial pooling does to a
+single group. A random intercept model estimates each group’s mean by
+pulling its own sample mean toward the overall mean. For group <span
+class="math inline">\(j\)</span>, with <span
+class="math inline">\(n_j\)</span> observations and sample mean <span
+class="math inline">\(\bar y_j\)</span>, the estimated group mean (<span
+class="math inline">\(\theta_j = \mu + a_j\)</span>) is</p>
+<p><span class="math display">\[\hat\theta_j = \hat\mu + w_j(\bar y_j -
+\hat\mu), \qquad
 w_j = \frac{\sigma_a^2}{\sigma_a^2 + \sigma_e^2/n_j},\]</span></p>
-<p>where <span class="math inline">\(\hat\mu\)</span> is the overall mean, <span class="math inline">\(\sigma_a\)</span> the SD among groups, and <span class="math inline">\(\sigma_e\)</span> the SD within a group. The weight <span class="math inline">\(w_j\)</span> compares the spread among groups with the sampling variance of the group's own mean (see the <a href="#pooling-formula">bonus derivation</a>). Here it is applied to the <em>Batrachochytrium dendrobatidis</em> (Bd) infection load in two ponds. Across many ponds the mean load is <span class="math inline">\(\hat\mu =\)</span> 3 (log<span class="math inline">\(_{10}\)</span> zoospore equivalents per swab), ponds differ with SD <span class="math inline">\(\sigma_a =\)</span> 0.5, and frogs within a pond differ with SD <span class="math inline">\(\sigma_e =\)</span> 1. Pond A had 4 frogs swabbed with mean load 4.2; pond B had 16 frogs with mean 4.</p>
+<p>where <span class="math inline">\(\hat\mu\)</span> is the overall
+mean, <span class="math inline">\(\sigma_a\)</span> the SD among groups,
+and <span class="math inline">\(\sigma_e\)</span> the SD within a group.
+The weight <span class="math inline">\(w_j\)</span> compares the spread
+among groups with the sampling variance of the group’s own mean (see the
+<a href="#pooling-formula">bonus derivation</a>). Here it is applied to
+the <em>Batrachochytrium dendrobatidis</em> (Bd) infection load in two
+ponds. Across many ponds the mean load is <span
+class="math inline">\(\hat\mu =\)</span> 3 (log<span
+class="math inline">\(_{10}\)</span> zoospore equivalents per swab),
+ponds differ with SD <span class="math inline">\(\sigma_a =\)</span>
+0.5, and frogs within a pond differ with SD <span
+class="math inline">\(\sigma_e =\)</span> 1. Pond A had 4 frogs swabbed
+with mean load 4.2; pond B had 16 frogs with mean 4.</p>
 <ul>
-<li>Pond A: <span class="math inline">\(\sigma_e^2/n = 0.25\)</span>, so <span class="math inline">\(w_A = 0.25 / (0.25 + 0.25) = 0.5\)</span> and <span class="math inline">\(\hat\theta_A = 3 + 0.5 \times 1.2 = 3.6\)</span>.</li>
-<li>Pond B: <span class="math inline">\(\sigma_e^2/n = 0.0625\)</span>, so <span class="math inline">\(w_B = 0.25 / (0.25 + 0.0625) = 0.8\)</span> and <span class="math inline">\(\hat\theta_B = 3 + 0.8 \times 1 = 3.8\)</span>.</li>
+<li>Pond A: <span class="math inline">\(\sigma_e^2/n = 0.25\)</span>, so
+<span class="math inline">\(w_A = 0.25 / (0.25 + 0.25) = 0.5\)</span>
+and <span class="math inline">\(\hat\theta_A = 3 + 0.5 \times 1.2 =
+3.6\)</span>.</li>
+<li>Pond B: <span class="math inline">\(\sigma_e^2/n = 0.0625\)</span>,
+so <span class="math inline">\(w_B = 0.25 / (0.25 + 0.0625) =
+0.8\)</span> and <span class="math inline">\(\hat\theta_B = 3 + 0.8
+\times 1 = 3.8\)</span>.</li>
 </ul>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/pooling-plot-1.png" width="576" style="display: block; margin: auto;" /></p>
-<p>Pond A has the higher raw mean, but after pooling pond B has the higher estimate! Four frogs give a noisy pond mean (sampling variance 0.25, as large as the among-pond variance 0.25), so half of pond A's distance from the overall mean is treated as noise. With a much larger sample size (n = 16) pond B gets to keep most of its own mean (it 'earned' this via its large sample size!).</p>
-<p>As <span class="math inline">\(n_j\)</span> grows, <span class="math inline">\(w_j \to 1\)</span> and the group keeps its own mean (no pooling). As <span class="math inline">\(\sigma_a \to 0\)</span>, <span class="math inline">\(w_j \to 0\)</span> and every group gets the overall mean (complete pooling).</p>
-<p>Pulling each group's estimate toward the overall mean like this is called <strong>shrinkage</strong>: the distance <span class="math inline">\(\bar y_j - \mu\)</span> shrinks by the factor <span class="math inline">\(w_j\)</span>. Groups with low sample size shrink the most. Each group borrows information from the full set of observations: global information used for local inference. Extreme group means are partly luck, so shrinking them makes the estimates less variable -- and generally more accurate when averaged over groups -- at the cost of a little bias toward the global mean. This is actually the same idea as the <a href="Week10_ModelComparison.html#regularization">ridge and lasso penalties</a>, which also 'shrink' coefficients toward zero. The difference is where the shrinkage comes from: ridge regression chooses its penalty <span class="math inline">\(\lambda\)</span> (often by a separate cross-validation step), while a random intercept model estimates <span class="math inline">\(\sigma_a\)</span> from the data at the same time as the other parameters are estimated (and <span class="math inline">\(\sigma_a\)</span> sets every <span class="math inline">\(w_j\)</span>: see the <a href="#ridge-prior">ridge bonus</a>).</p>
+<p>Pond A has the higher raw mean, but after pooling pond B has the
+higher estimate! Four frogs give a noisy pond mean (sampling variance
+0.25, as large as the among-pond variance 0.25), so half of pond A’s
+distance from the overall mean is treated as noise. With a much larger
+sample size (n = 16) pond B gets to keep most of its own mean (it
+‘earned’ this via its large sample size!).</p>
+<p>As <span class="math inline">\(n_j\)</span> grows, <span
+class="math inline">\(w_j \to 1\)</span> and the group keeps its own
+mean (no pooling). As <span class="math inline">\(\sigma_a \to
+0\)</span>, <span class="math inline">\(w_j \to 0\)</span> and every
+group gets the overall mean (complete pooling).</p>
+<p>Pulling each group’s estimate toward the overall mean like this is
+called <strong>shrinkage</strong>: the distance <span
+class="math inline">\(\bar y_j - \mu\)</span> shrinks by the factor
+<span class="math inline">\(w_j\)</span>. Groups with low sample size
+shrink the most. Each group borrows information from the full set of
+observations: global information used for local inference. Extreme group
+means are partly luck, so shrinking them makes the estimates less
+variable – and generally more accurate when averaged over groups – at
+the cost of a little bias toward the global mean. This is actually the
+same idea as the <a
+href="Week10_ModelComparison.html#regularization">ridge and lasso
+penalties</a>, which also ‘shrink’ coefficients toward zero. The
+difference is where the shrinkage comes from: ridge regression chooses
+its penalty <span class="math inline">\(\lambda\)</span> (often by a
+separate cross-validation step), while a random intercept model
+estimates <span class="math inline">\(\sigma_a\)</span> from the data at
+the same time as the other parameters are estimated (and <span
+class="math inline">\(\sigma_a\)</span> sets every <span
+class="math inline">\(w_j\)</span>: see the <a href="#ridge-prior">ridge
+bonus</a>).</p>
 </div>
 <div id="partial-pooling" class="section level2">
 <h2>3. Partial pooling</h2>
-<p>To see partial pooling across many groups, let's go back to the simulated drought-sensitivity data from <a href="Week12_MixedModels.html#random-slopes">random slopes</a>: ring widths at 12 pinyon stands whose records run from 5 to 30 years. Precipitation is in 10-cm units centered at 20 cm, so a stand's intercept is its ring width in a 20-cm winter and its slope is the change in width per extra 10 cm precipitation.</p>
+<p>To see partial pooling across many groups, let’s go back to the
+simulated drought-sensitivity data from <a
+href="Week12_MixedModels.html#random-slopes">random slopes</a>: ring
+widths at 12 pinyon stands whose records run from 5 to 30 years.
+Precipitation is in 10-cm units centered at 20 cm, so a stand’s
+intercept is its ring width in a 20-cm winter and its slope is the
+change in width per extra 10 cm precipitation.</p>
 <pre class="r"><code>library(mvtnorm)
 library(lme4)
 set.seed(12)
@@ -703,15 +894,24 @@ round(ml, 3)</code></pre>
 <pre><code>##    mu_a    mu_b sigma_a sigma_b  rho_ab sigma_e 
 ##   0.840   0.258   0.131   0.092  -0.573   0.118</code></pre>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/drought-plot-1.png" width="864" style="display: block; margin: auto;" /></p>
-<p>Left: one least-squares line per stand. Right: each stand's own intercept and slope (the &quot;no pooling&quot; estimates).</p>
-<p>There are three ways to estimate each stand's mean ring width:</p>
+<p>Left: one least-squares line per stand. Right: each stand’s own
+intercept and slope (the “no pooling” estimates).</p>
+<p>There are three ways to estimate each stand’s mean ring width:</p>
 <ul>
-<li><strong>complete pooling:</strong> ignore stands; every stand gets the overall mean;</li>
-<li><strong>no pooling:</strong> estimate each stand separately (stand as a fixed factor);</li>
-<li><strong>partial pooling:</strong> the random effect, a compromise between the two!</li>
+<li><strong>complete pooling:</strong> ignore stands; every stand gets
+the overall mean;</li>
+<li><strong>no pooling:</strong> estimate each stand separately (stand
+as a fixed factor);</li>
+<li><strong>partial pooling:</strong> the random effect, a compromise
+between the two!</li>
 </ul>
-<p>With partial pooling, each stand's mean ring width gets a prior built from all the other stands: it's centered on the overall mean, and its SD (<span class="math inline">\(\sigma_a\)</span>) reflects how much stands differ from one another. The random slope model does the same thing for each stand's slope.</p>
-<p>Ignoring precipitation for the moment, here is the random intercept fit, checked against the formula:</p>
+<p>With partial pooling, each stand’s mean ring width gets a prior built
+from all the other stands: it’s centered on the overall mean, and its SD
+(<span class="math inline">\(\sigma_a\)</span>) reflects how much stands
+differ from one another. The random slope model does the same thing for
+each stand’s slope.</p>
+<p>Ignoring precipitation for the moment, here is the random intercept
+fit, checked against the formula:</p>
 <pre class="r"><code>fit_ri0 &lt;- lmer(width ~ 1 + (1 | stand), data = drought, REML = FALSE)
 sd_ri0 &lt;- as.data.frame(VarCorr(fit_ri0))$sdcor          # sigma_a, sigma_e
 ybar &lt;- tapply(drought$width, drought$stand, mean)
@@ -732,7 +932,11 @@ round(cbind(own_mean = ybar, n_j, w, formula = fixef(fit_ri0) + w * (ybar - fixe
 ## S10    1.090   8 0.660   1.012 1.012
 ## S11    0.772   5 0.548   0.812 0.812
 ## S12    1.038   5 0.548   0.958 0.958</code></pre>
-<p>The formula matches <code>lmer()</code>'s stand estimates. Here <span class="math inline">\(\hat\sigma_a =\)</span> 0.113 and <span class="math inline">\(\hat\sigma_e =\)</span> 0.229; the widget starts at those values. It plots each stand's own mean and its partially pooled estimate.</p>
+<p>The formula matches <code>lmer()</code>’s stand estimates. Here <span
+class="math inline">\(\hat\sigma_a =\)</span> 0.113 and <span
+class="math inline">\(\hat\sigma_e =\)</span> 0.229; the widget starts
+at those values. It plots each stand’s own mean and its partially pooled
+estimate.</p>
 <div class="w746pp" id="pp">
 <style>
 .w746pp{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:760px}
@@ -802,34 +1006,103 @@ draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Set <span class="math inline">\(\sigma_a\)</span> to 0, then drag it to 0.4. Which two pooling choices are these? Then compare S10 and S12: their means are similar (1.09 and 1.04), but one has 8 years and the other 5. Which moves more toward the overall mean, and why?</p>
+<p><strong>Question:</strong> Set <span
+class="math inline">\(\sigma_a\)</span> to 0, then drag it to 0.4. Which
+two pooling choices are these? Then compare S10 and S12: their means are
+similar (1.09 and 1.04), but one has 8 years and the other 5. Which
+moves more toward the overall mean, and why?</p>
 </blockquote>
 </div>
 <div id="re-priors" class="section level2">
 <h2>4. Fitting hierarchical models by MCMC</h2>
-<p>The random slope model (the layers at the <a href="#bayesian-hierarchical">top of this part</a>) pools intercepts and slopes together. The stand deviations share one distribution, <span class="math inline">\((a_j, b_j) \sim \text{MVN}(0, G)\)</span>, with</p>
-<p><span class="math display">\[G = \begin{pmatrix} \sigma_a^2 &amp; \rho_{ab}\,\sigma_a\sigma_b \\ \rho_{ab}\,\sigma_a\sigma_b &amp; \sigma_b^2 \end{pmatrix}\]</span></p>
-<p>where <span class="math inline">\(\sigma_a\)</span> and <span class="math inline">\(\sigma_b\)</span> are the among-stand SDs of the intercepts and slopes and <span class="math inline">\(\rho_{ab}\)</span> is their correlation. The <code>lmer()</code> fit in <a href="#partial-pooling">partial pooling</a> estimated these by maximum likelihood (<code>ml</code>), integrating the stand effects out of the likelihood.</p>
-<p>As discussed above, a Bayesian fit usually keeps the stand effects in the model explicitly. We put priors on the population-level parameters (<span class="math inline">\(\mu_a\)</span>, <span class="math inline">\(\mu_b\)</span>, <span class="math inline">\(\sigma_a\)</span>, <span class="math inline">\(\sigma_b\)</span>, <span class="math inline">\(\rho_{ab}\)</span>, <span class="math inline">\(\sigma_e\)</span>), and the sampler draws each stand's random intercept and slope along with everything else (every open circle in the <a href="#what-hierarchical">DAG</a>). In Bayesian/MCMC fitting, the hierarchical nature of these models is fully front and center (in a way, Bayesian models are more 'hierarchical' than frequentist versions of the same model because the hierarchy is made explicit!). That is why 'Bayesian' and 'hierarchical' are nearly synonymous in some circles! This also makes hierarchical models much easier to fit from scratch (both conceptually and practically), which is one reason Bayesian methods are so widely used in ecology and environmental science. Compared with maximum likelihood:</p>
+<p>The random slope model (the layers at the <a
+href="#bayesian-hierarchical">top of this part</a>) pools intercepts and
+slopes together. The stand deviations share one distribution, <span
+class="math inline">\((a_j, b_j) \sim \text{MVN}(0, G)\)</span>,
+with</p>
+<p><span class="math display">\[G = \begin{pmatrix} \sigma_a^2 &amp;
+\rho_{ab}\,\sigma_a\sigma_b \\ \rho_{ab}\,\sigma_a\sigma_b &amp;
+\sigma_b^2 \end{pmatrix}\]</span></p>
+<p>where <span class="math inline">\(\sigma_a\)</span> and <span
+class="math inline">\(\sigma_b\)</span> are the among-stand SDs of the
+intercepts and slopes and <span class="math inline">\(\rho_{ab}\)</span>
+is their correlation. The <code>lmer()</code> fit in <a
+href="#partial-pooling">partial pooling</a> estimated these by maximum
+likelihood (<code>ml</code>), integrating the stand effects out of the
+likelihood.</p>
+<p>As discussed above, a Bayesian fit usually keeps the stand effects in
+the model explicitly. We put priors on the population-level parameters
+(<span class="math inline">\(\mu_a\)</span>, <span
+class="math inline">\(\mu_b\)</span>, <span
+class="math inline">\(\sigma_a\)</span>, <span
+class="math inline">\(\sigma_b\)</span>, <span
+class="math inline">\(\rho_{ab}\)</span>, <span
+class="math inline">\(\sigma_e\)</span>), and the sampler draws each
+stand’s random intercept and slope along with everything else (every
+open circle in the <a href="#what-hierarchical">DAG</a>). In
+Bayesian/MCMC fitting, the hierarchical nature of these models is fully
+front and center (in a way, Bayesian models are more ‘hierarchical’ than
+frequentist versions of the same model because the hierarchy is made
+explicit!). That is why ‘Bayesian’ and ‘hierarchical’ are nearly
+synonymous in some circles! This also makes hierarchical models much
+easier to fit from scratch (both conceptually and practically), which is
+one reason Bayesian methods are so widely used in ecology and
+environmental science. Compared with maximum likelihood:</p>
 <ul>
-<li><strong>No integral.</strong> The sampler draws the <span class="math inline">\(a_j\)</span> and <span class="math inline">\(b_j\)</span> instead of integrating them out, so a Poisson or binomial response is no harder than a Normal one.<a href="#fn4" class="footnoteRef" id="fnref4"><sup>4</sup></a></li>
-<li><strong>Uncertainty carries through.</strong> Each stand's estimate reflects uncertainty in <span class="math inline">\(\sigma_a\)</span>, <span class="math inline">\(\sigma_b\)</span>, and <span class="math inline">\(\rho_{ab}\)</span>, rather than plugging in their best values.</li>
-<li><strong>Priors help with few groups.</strong> A weakly informative prior keeps an SD off the boundary at 0 and a correlation off <span class="math inline">\(\pm 1\)</span>, where maximum likelihood 'gave up' with four stands (see <a href="Week12_MixedModels.html#variance-discussion">Q3 here</a>).</li>
-<li><strong>The price</strong> (as with all Bayesian models) is choosing priors and checking the sampler (see <a href="Week9_MCMC.html#chain-checks">checking chains</a>).</li>
+<li><strong>No integral.</strong> The sampler draws the <span
+class="math inline">\(a_j\)</span> and <span
+class="math inline">\(b_j\)</span> instead of integrating them out, so a
+Poisson or binomial response is no harder than a Normal one.<a
+href="#fn4" class="footnote-ref" id="fnref4"><sup>4</sup></a></li>
+<li><strong>Uncertainty carries through.</strong> Each stand’s estimate
+reflects uncertainty in <span class="math inline">\(\sigma_a\)</span>,
+<span class="math inline">\(\sigma_b\)</span>, and <span
+class="math inline">\(\rho_{ab}\)</span>, rather than plugging in their
+best values.</li>
+<li><strong>Priors help with few groups.</strong> A weakly informative
+prior keeps an SD off the boundary at 0 and a correlation off <span
+class="math inline">\(\pm 1\)</span>, where maximum likelihood ‘gave up’
+with four stands (see <a
+href="Week12_MixedModels.html#variance-discussion">Q3 here</a>).</li>
+<li><strong>The price</strong> (as with all Bayesian models) is choosing
+priors and checking the sampler (see <a
+href="Week9_MCMC.html#chain-checks">checking chains</a>).</li>
 </ul>
 </div>
 <div id="lkj" class="section level2">
 <h2>5. Priors for a covariance matrix</h2>
-<p>The random slope model needs a prior on <span class="math inline">\(G\)</span>, a 2 <span class="math inline">\(\times\)</span> 2 covariance matrix. The usual approach splits <span class="math inline">\(G\)</span> into scales and correlations,</p>
-<p><span class="math display">\[G = \begin{pmatrix} \sigma_a &amp; 0 \\ 0 &amp; \sigma_b \end{pmatrix}
+<p>The random slope model needs a prior on <span
+class="math inline">\(G\)</span>, a 2 <span
+class="math inline">\(\times\)</span> 2 covariance matrix. The usual
+approach splits <span class="math inline">\(G\)</span> into scales and
+correlations,</p>
+<p><span class="math display">\[G = \begin{pmatrix} \sigma_a &amp; 0 \\
+0 &amp; \sigma_b \end{pmatrix}
 \Omega
 \begin{pmatrix} \sigma_a &amp; 0 \\ 0 &amp; \sigma_b \end{pmatrix},
 \qquad
-\Omega = \begin{pmatrix} 1 &amp; \rho_{ab} \\ \rho_{ab} &amp; 1 \end{pmatrix}\]</span></p>
-<p>and puts separate priors on each piece: a half-Normal, half-<span class="math inline">\(t\)</span>, or exponential prior on each SD, and an <strong>LKJ prior</strong> on the correlation matrix <span class="math inline">\(\Omega\)</span>.<a href="#fn5" class="footnoteRef" id="fnref5"><sup>5</sup></a></p>
-<p>The LKJ density has one shape parameter <span class="math inline">\(\eta\)</span>:</p>
-<p><span class="math display">\[p(\Omega) \propto \det(\Omega)^{\eta - 1}\]</span></p>
-<p>For a 2 <span class="math inline">\(\times\)</span> 2 matrix, <span class="math inline">\(\det(\Omega) = 1 - \rho_{ab}^2\)</span>, so <span class="math inline">\(p(\rho_{ab}) \propto (1 - \rho_{ab}^2)^{\eta - 1}\)</span>. With <span class="math inline">\(\eta = 1\)</span> every correlation is equally likely; <span class="math inline">\(\eta &gt; 1\)</span> favors correlations near 0, and <span class="math inline">\(\eta &lt; 1\)</span> favors correlations near <span class="math inline">\(\pm 1\)</span>. For a bigger matrix (<span class="math inline">\(K \times K\)</span>), each single correlation has the marginal prior <span class="math inline">\((\rho + 1)/2 \sim \text{Beta}(\eta - 1 + K/2,\ \eta - 1 + K/2)\)</span>.</p>
+\Omega = \begin{pmatrix} 1 &amp; \rho_{ab} \\ \rho_{ab} &amp; 1
+\end{pmatrix}\]</span></p>
+<p>and puts separate priors on each piece: a half-Normal, half-<span
+class="math inline">\(t\)</span>, or exponential prior on each SD, and
+an <strong>LKJ prior</strong> on the correlation matrix <span
+class="math inline">\(\Omega\)</span>.<a href="#fn5"
+class="footnote-ref" id="fnref5"><sup>5</sup></a></p>
+<p>The LKJ density has one shape parameter <span
+class="math inline">\(\eta\)</span>:</p>
+<p><span class="math display">\[p(\Omega) \propto \det(\Omega)^{\eta -
+1}\]</span></p>
+<p>For a 2 <span class="math inline">\(\times\)</span> 2 matrix, <span
+class="math inline">\(\det(\Omega) = 1 - \rho_{ab}^2\)</span>, so <span
+class="math inline">\(p(\rho_{ab}) \propto (1 - \rho_{ab}^2)^{\eta -
+1}\)</span>. With <span class="math inline">\(\eta = 1\)</span> every
+correlation is equally likely; <span class="math inline">\(\eta &gt;
+1\)</span> favors correlations near 0, and <span
+class="math inline">\(\eta &lt; 1\)</span> favors correlations near
+<span class="math inline">\(\pm 1\)</span>. For a bigger matrix (<span
+class="math inline">\(K \times K\)</span>), each single correlation has
+the marginal prior <span class="math inline">\((\rho + 1)/2 \sim
+\text{Beta}(\eta - 1 + K/2,\ \eta - 1 + K/2)\)</span>.</p>
 <div class="w746lk" id="lk">
 <style>
 .w746lk{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:760px}
@@ -924,14 +1197,48 @@ draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> For a 10 <span class="math inline">\(\times\)</span> 10 correlation matrix with <span class="math inline">\(\eta = 1\)</span>, how likely is any one correlation to exceed 0.5 in absolute value? What does &quot;uniform&quot; mean for a matrix that large?</p>
+<p><strong>Question:</strong> For a 10 <span
+class="math inline">\(\times\)</span> 10 correlation matrix with <span
+class="math inline">\(\eta = 1\)</span>, how likely is any one
+correlation to exceed 0.5 in absolute value? What does “uniform” mean
+for a matrix that large?</p>
 </blockquote>
 </div>
 <div id="brms" class="section level2">
 <h2>6. The random slope model in brms</h2>
-<p><code>brms</code> writes and runs the Stan program for a model given as an <code>lme4</code>-style formula. Priors go in the <code>prior</code> argument, one <code>prior()</code> call per group of parameters, combined with <code>c()</code>. Each call names a distribution in Stan's syntax and a <code>class</code>: <code>b</code> for fixed-effect slopes, <code>Intercept</code>, <code>sd</code> for the among-group SDs, <code>cor</code> for their correlations, and <code>sigma</code> for the residual SD. A <code>coef</code> or <code>group</code> argument narrows a prior to one parameter or one grouping factor. <code>brms</code> already bounds SDs at zero, so <code>normal(0, 0.3)</code> on class <code>sd</code> is a half-Normal. <code>get_prior(formula, data)</code> lists every parameter that can take a prior, with its default. The <a href="lecture_notes/NOTES_Reference_BayesianMixedModelSyntax.pdf">brms and rstanarm handout</a> has the syntax for other random-effect structures, residual correlation, and non-Normal responses.</p>
-<p>The order of the <code>prior()</code> calls does not matter. <code>brms</code> matches each one to parameters by its <code>class</code>, <code>coef</code>, and <code>group</code>, not by its position. When two priors could apply to the same parameter, the more specific one wins wherever it sits in the list: a prior with <code>coef = &quot;precip10&quot;</code> overrides a class-wide <code>b</code> prior. Giving the same parameter two priors at the same level is an error.</p>
-<p>Here is the random slope model with Normal priors on the mean intercept and slope, half-Normal(0, 0.3) priors on the among-stand SDs and on <span class="math inline">\(\sigma_e\)</span>, and an LKJ(2) prior on the correlation. Mean ring width is around 1 mm, so Normal(1, 0.5) on the intercept rules out implausible values (a mean width of 3 mm, or a negative one) but is otherwise vague; Normal(0, 0.5) on the slope allows a change of up to about 1 mm per 10 cm of precipitation in either direction.<a href="#fn6" class="footnoteRef" id="fnref6"><sup>6</sup></a></p>
+<p><code>brms</code> writes and runs the Stan program for a model given
+as an <code>lme4</code>-style formula. Priors go in the
+<code>prior</code> argument, one <code>prior()</code> call per group of
+parameters, combined with <code>c()</code>. Each call names a
+distribution in Stan’s syntax and a <code>class</code>: <code>b</code>
+for fixed-effect slopes, <code>Intercept</code>, <code>sd</code> for the
+among-group SDs, <code>cor</code> for their correlations, and
+<code>sigma</code> for the residual SD. A <code>coef</code> or
+<code>group</code> argument narrows a prior to one parameter or one
+grouping factor. <code>brms</code> already bounds SDs at zero, so
+<code>normal(0, 0.3)</code> on class <code>sd</code> is a half-Normal.
+<code>get_prior(formula, data)</code> lists every parameter that can
+take a prior, with its default. The <a
+href="lecture_notes/NOTES_Reference_BayesianMixedModelSyntax.pdf">brms
+and rstanarm handout</a> has the syntax for other random-effect
+structures, residual correlation, and non-Normal responses.</p>
+<p>The order of the <code>prior()</code> calls does not matter.
+<code>brms</code> matches each one to parameters by its
+<code>class</code>, <code>coef</code>, and <code>group</code>, not by
+its position. When two priors could apply to the same parameter, the
+more specific one wins wherever it sits in the list: a prior with
+<code>coef = "precip10"</code> overrides a class-wide <code>b</code>
+prior. Giving the same parameter two priors at the same level is an
+error.</p>
+<p>Here is the random slope model with Normal priors on the mean
+intercept and slope, half-Normal(0, 0.3) priors on the among-stand SDs
+and on <span class="math inline">\(\sigma_e\)</span>, and an LKJ(2)
+prior on the correlation. Mean ring width is around 1 mm, so Normal(1,
+0.5) on the intercept rules out implausible values (a mean width of 3
+mm, or a negative one) but is otherwise vague; Normal(0, 0.5) on the
+slope allows a change of up to about 1 mm per 10 cm of precipitation in
+either direction.<a href="#fn6" class="footnote-ref"
+id="fnref6"><sup>6</sup></a></p>
 <pre class="r"><code>library(brms)
 fit_brms &lt;- brm(width ~ precip10 + (precip10 | stand), data = drought,
                 prior = c(prior(normal(1, 0.5), class = Intercept),
@@ -940,7 +1247,10 @@ fit_brms &lt;- brm(width ~ precip10 + (precip10 | stand), data = drought,
                           prior(lkj(2), class = cor),
                           prior(normal(0, 0.3), class = sigma)),
                 backend = &quot;cmdstanr&quot;, chains = 4, cores = 4, seed = 746, refresh = 0)</code></pre>
-<p>Check the sampler first (no divergent transitions, <span class="math inline">\(\hat R\)</span> near 1, large effective sample sizes; see <a href="Week9_MCMC.html#chain-checks">checking chains</a>), then the estimates:</p>
+<p>Check the sampler first (no divergent transitions, <span
+class="math inline">\(\hat R\)</span> near 1, large effective sample
+sizes; see <a href="Week9_MCMC.html#chain-checks">checking chains</a>),
+then the estimates:</p>
 <pre class="r"><code>summary(fit_brms)</code></pre>
 <pre><code>##  Family: gaussian 
 ##   Links: mu = identity; sigma = identity 
@@ -972,7 +1282,8 @@ fit_brms &lt;- brm(width ~ precip10 + (precip10 | stand), data = drought,
 ## Draws were sampled using sample(hmc). For each parameter, Bulk_ESS
 ## and Tail_ESS are effective sample size measures, and Rhat is the potential
 ## scale reduction factor on split chains (at convergence, Rhat = 1).</code></pre>
-<p><code>prior_summary(fit_brms)</code> lists every prior in a fit.<a href="#fn7" class="footnoteRef" id="fnref7"><sup>7</sup></a></p>
+<p><code>prior_summary(fit_brms)</code> lists every prior in a fit.<a
+href="#fn7" class="footnote-ref" id="fnref7"><sup>7</sup></a></p>
 <table>
 <caption>Maximum likelihood (lmer) and posterior summaries</caption>
 <thead>
@@ -1036,54 +1347,130 @@ fit_brms &lt;- brm(width ~ precip10 + (precip10 | stand), data = drought,
 </tr>
 </tbody>
 </table>
-<p>The two methods agree closely on everything except the correlation: the MLE is -0.57, while the posterior median is -0.36 with a 90% interval from -0.75 to 0.17.</p>
+<p>The two methods agree closely on everything except the correlation:
+the MLE is -0.57, while the posterior median is -0.36 with a 90%
+interval from -0.75 to 0.17.</p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/rho-posterior-1.png" width="576" style="display: block; margin: auto;" /></p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/shrinkage-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
-<p>Each arrow runs from a stand's own fit to its posterior mean; the number in parentheses is the record length. Stands with short records move the most; stands with 24 or 30 years barely move.</p>
-<p>Because the data are simulated, we can compare both sets of estimates with the true stand values. For the four stands with 5 or 8 years, the average error in the slopes is 0.057 mm per 10 cm with no pooling and 0.056 with partial pooling (intercepts: 0.044 and 0.053 mm). That's a mixed result: in any one data set, shrinkage can pull a stand that really is unusual too far toward the mean. The advantage is that we will do better on average! Over 500 simulated data sets with the same design, using <code>lmer()</code>'s stand estimates, partial pooling cut the average slope error for the short-record stands from 0.070 to 0.051 (intercepts: 0.044 to 0.041).</p>
+<p>Each arrow runs from a stand’s own fit to its posterior mean; the
+number in parentheses is the record length. Stands with short records
+move the most; stands with 24 or 30 years barely move.</p>
+<p>Because the data are simulated, we can compare both sets of estimates
+with the true stand values. For the four stands with 5 or 8 years, the
+average error in the slopes is 0.057 mm per 10 cm with no pooling and
+0.056 with partial pooling (intercepts: 0.044 and 0.053 mm). That’s a
+mixed result: in any one data set, shrinkage can pull a stand that
+really is unusual too far toward the mean. The advantage is that we will
+do better on average! Over 500 simulated data sets with the same design,
+using <code>lmer()</code>’s stand estimates, partial pooling cut the
+average slope error for the short-record stands from 0.070 to 0.051
+(intercepts: 0.044 to 0.041).</p>
 <blockquote>
-<p><strong>Question:</strong> Why is the posterior for <span class="math inline">\(\rho_{ab}\)</span> so much wider than the other posteriors, and why is its median closer to 0 than the MLE? Which summary is more honest about what 12 stands can tell us?</p>
+<p><strong>Question:</strong> Why is the posterior for <span
+class="math inline">\(\rho_{ab}\)</span> so much wider than the other
+posteriors, and why is its median closer to 0 than the MLE? Which
+summary is more honest about what 12 stands can tell us?</p>
 </blockquote>
 <blockquote>
-<p><strong>Question:</strong> Change <code>lkj(2)</code> to <code>lkj(1)</code>, then to <code>lkj(10)</code>, and refit. Predict how the posterior for <span class="math inline">\(\rho_{ab}\)</span> will move before you run each one. Do the stand estimates change much?</p>
+<p><strong>Question:</strong> Change <code>lkj(2)</code> to
+<code>lkj(1)</code>, then to <code>lkj(10)</code>, and refit. Predict
+how the posterior for <span class="math inline">\(\rho_{ab}\)</span>
+will move before you run each one. Do the stand estimates change
+much?</p>
 </blockquote>
 </div>
 <div id="bayes-discussion" class="section level2">
 <h2>Discussion</h2>
-<p><strong>Q1.</strong> With 12 stands, the 90% interval for <span class="math inline">\(\rho_{ab}\)</span> runs from -0.75 to 0.17. To rule out <span class="math inline">\(\rho_{ab} = 0\)</span>, would you rather have 12 more stands or 20 more years at each of the 12 stands? Defend your choice.</p>
-<p><strong>Q2.</strong> When would you use <code>brms</code>, and when would you write the Stan model yourself (as in the <a href="#stan-model">Stan bonus</a>)?</p>
-<p><strong>Q3.</strong> Do your final project data have groups (sites, individuals, years, observers)? Which effects would you treat as random, and would you let any slopes vary among groups?</p>
+<p><strong>Q1.</strong> With 12 stands, the 90% interval for <span
+class="math inline">\(\rho_{ab}\)</span> runs from -0.75 to 0.17. To
+rule out <span class="math inline">\(\rho_{ab} = 0\)</span>, would you
+rather have 12 more stands or 20 more years at each of the 12 stands?
+Defend your choice.</p>
+<p><strong>Q2.</strong> When would you use <code>brms</code>, and when
+would you write the Stan model yourself (as in the <a
+href="#stan-model">Stan bonus</a>)?</p>
+<p><strong>Q3.</strong> Do your final project data have groups (sites,
+individuals, years, observers)? Which effects would you treat as random,
+and would you let any slopes vary among groups?</p>
 </div>
 <div id="pooling-formula" class="section level2">
 <h2>Bonus: where the partial pooling formula comes from</h2>
-<p>Take the simplest hierarchical model, a random intercept with no covariates. Observation <span class="math inline">\(i\)</span> in group <span class="math inline">\(j\)</span> is</p>
-<p><span class="math display">\[y_{ij} = \mu + a_j + \varepsilon_{ij}, \qquad
+<p>Take the simplest hierarchical model, a random intercept with no
+covariates. Observation <span class="math inline">\(i\)</span> in group
+<span class="math inline">\(j\)</span> is</p>
+<p><span class="math display">\[y_{ij} = \mu + a_j + \varepsilon_{ij},
+\qquad
 a_j \sim \text{Normal}(0, \sigma_a^2), \qquad
 \varepsilon_{ij} \sim \text{Normal}(0, \sigma_e^2),\]</span></p>
-<p>and group <span class="math inline">\(j\)</span> has <span class="math inline">\(n_j\)</span> observations with mean <span class="math inline">\(\bar y_j\)</span>. Write <span class="math inline">\(\theta_j = \mu + a_j\)</span> for the group's true mean. For now, treat <span class="math inline">\(\mu\)</span>, <span class="math inline">\(\sigma_a\)</span>, and <span class="math inline">\(\sigma_e\)</span> as known. Two sources of information bear on <span class="math inline">\(\theta_j\)</span>:</p>
+<p>and group <span class="math inline">\(j\)</span> has <span
+class="math inline">\(n_j\)</span> observations with mean <span
+class="math inline">\(\bar y_j\)</span>. Write <span
+class="math inline">\(\theta_j = \mu + a_j\)</span> for the group’s true
+mean. For now, treat <span class="math inline">\(\mu\)</span>, <span
+class="math inline">\(\sigma_a\)</span>, and <span
+class="math inline">\(\sigma_e\)</span> as known. Two sources of
+information bear on <span class="math inline">\(\theta_j\)</span>:</p>
 <ul>
-<li>**the group's own <a href="data:**" class="uri">data:**</a> each <span class="math inline">\(y_{ij} \sim \text{Normal}(\theta_j, \sigma_e^2)\)</span>;</li>
-<li><strong>the other groups:</strong> the group layer says <span class="math inline">\(\theta_j \sim \text{Normal}(\mu, \sigma_a^2)\)</span>, which acts as a prior.</li>
+<li><strong>the group’s own data:</strong> each <span
+class="math inline">\(y_{ij} \sim \text{Normal}(\theta_j,
+\sigma_e^2)\)</span>;</li>
+<li><strong>the other groups:</strong> the group layer says <span
+class="math inline">\(\theta_j \sim \text{Normal}(\mu,
+\sigma_a^2)\)</span>, which acts as a prior.</li>
 </ul>
-<p>Multiply the two and take the log. Dropping terms that don't involve <span class="math inline">\(\theta_j\)</span>,</p>
+<p>Multiply the two and take the log. Dropping terms that don’t involve
+<span class="math inline">\(\theta_j\)</span>,</p>
 <p><span class="math display">\[\log p(\theta_j \mid \text{data}) =
 -\sum_{i=1}^{n_j} \frac{(y_{ij} - \theta_j)^2}{2\sigma_e^2}
 - \frac{(\theta_j - \mu)^2}{2\sigma_a^2} + \text{constant}\]</span></p>
-<p>To find the best estimate, set the derivative with respect to <span class="math inline">\(\theta_j\)</span> to zero. Since <span class="math inline">\(\sum_i (y_{ij} - \theta_j) = n_j(\bar y_j - \theta_j)\)</span>,</p>
-<p><span class="math display">\[\frac{n_j(\bar y_j - \theta_j)}{\sigma_e^2} - \frac{\theta_j - \mu}{\sigma_a^2} = 0
+<p>To find the best estimate, set the derivative with respect to <span
+class="math inline">\(\theta_j\)</span> to zero. Since <span
+class="math inline">\(\sum_i (y_{ij} - \theta_j) = n_j(\bar y_j -
+\theta_j)\)</span>,</p>
+<p><span class="math display">\[\frac{n_j(\bar y_j -
+\theta_j)}{\sigma_e^2} - \frac{\theta_j - \mu}{\sigma_a^2} = 0
 \quad\Longrightarrow\quad
-\hat\theta_j = \frac{(n_j/\sigma_e^2)\,\bar y_j + (1/\sigma_a^2)\,\mu}{n_j/\sigma_e^2 + 1/\sigma_a^2}\]</span></p>
-<p>This is a weighted average of the group's own mean and the overall mean, each weighted by its precision (1/variance): <span class="math inline">\(\bar y_j\)</span> has variance <span class="math inline">\(\sigma_e^2/n_j\)</span>, and the group layer has variance <span class="math inline">\(\sigma_a^2\)</span>. Rearranging (multiply the top and bottom by <span class="math inline">\(\sigma_a^2\sigma_e^2/n_j\)</span>) gives the form used in <a href="#pooling-by-hand">partial pooling by hand</a>,</p>
-<p><span class="math display">\[\hat\theta_j = \mu + w_j(\bar y_j - \mu), \qquad
+\hat\theta_j = \frac{(n_j/\sigma_e^2)\,\bar y_j +
+(1/\sigma_a^2)\,\mu}{n_j/\sigma_e^2 + 1/\sigma_a^2}\]</span></p>
+<p>This is a weighted average of the group’s own mean and the overall
+mean, each weighted by its precision (1/variance): <span
+class="math inline">\(\bar y_j\)</span> has variance <span
+class="math inline">\(\sigma_e^2/n_j\)</span>, and the group layer has
+variance <span class="math inline">\(\sigma_a^2\)</span>. Rearranging
+(multiply the top and bottom by <span
+class="math inline">\(\sigma_a^2\sigma_e^2/n_j\)</span>) gives the form
+used in <a href="#pooling-by-hand">partial pooling by hand</a>,</p>
+<p><span class="math display">\[\hat\theta_j = \mu + w_j(\bar y_j -
+\mu), \qquad
 w_j = \frac{\sigma_a^2}{\sigma_a^2 + \sigma_e^2/n_j}.\]</span></p>
-<p>Because the posterior here is Normal, <span class="math inline">\(\hat\theta_j\)</span> is both its mode and its mean. A maximum likelihood fit like <code>lmer()</code> uses the same formula, with estimates of <span class="math inline">\(\mu\)</span>, <span class="math inline">\(\sigma_a\)</span>, and <span class="math inline">\(\sigma_e\)</span> plugged in.</p>
+<p>Because the posterior here is Normal, <span
+class="math inline">\(\hat\theta_j\)</span> is both its mode and its
+mean. A maximum likelihood fit like <code>lmer()</code> uses the same
+formula, with estimates of <span class="math inline">\(\mu\)</span>,
+<span class="math inline">\(\sigma_a\)</span>, and <span
+class="math inline">\(\sigma_e\)</span> plugged in.</p>
 </div>
 <div id="stan-model" class="section level2">
 <h2>Bonus: the same model written in Stan</h2>
-<p>Writing the Stan program yourself shows what <code>brms</code> does behind the scenes, and it is the starting point for models no formula can express (nonlinear functions, latent states, observation models). We'll write the random slope model, with the same priors as the <a href="#brms">brms fit</a>, twice: first as plainly as possible, then with two standard tricks that make it sample faster and more reliably.</p>
+<p>Writing the Stan program yourself shows what <code>brms</code> does
+behind the scenes, and it is the starting point for models no formula
+can express (nonlinear functions, latent states, observation models).
+We’ll write the random slope model, with the same priors as the <a
+href="#brms">brms fit</a>, twice: first as plainly as possible, then
+with two standard tricks that make it sample faster and more
+reliably.</p>
 <div id="stan-plain" class="section level3">
 <h3>The plain version</h3>
-<p>This program reads like the math in <a href="#what-hierarchical">what makes a model hierarchical</a>. It builds the covariance matrix <span class="math inline">\(G\)</span> from <span class="math inline">\(\sigma_a\)</span>, <span class="math inline">\(\sigma_b\)</span>, and <span class="math inline">\(\rho_{ab}\)</span>, draws each stand's <span class="math inline">\((a_j, b_j)\)</span> from <span class="math inline">\(\text{MVN}(0, G)\)</span>, and loops over the observations.<a href="#fn8" class="footnoteRef" id="fnref8"><sup>8</sup></a></p>
+<p>This program reads like the math in <a href="#what-hierarchical">what
+makes a model hierarchical</a>. It builds the covariance matrix <span
+class="math inline">\(G\)</span> from <span
+class="math inline">\(\sigma_a\)</span>, <span
+class="math inline">\(\sigma_b\)</span>, and <span
+class="math inline">\(\rho_{ab}\)</span>, draws each stand’s <span
+class="math inline">\((a_j, b_j)\)</span> from <span
+class="math inline">\(\text{MVN}(0, G)\)</span>, and loops over the
+observations.<a href="#fn8" class="footnote-ref"
+id="fnref8"><sup>8</sup></a></p>
 <pre class="r"><code>library(cmdstanr)
 plain_code &lt;- &quot;
 data {
@@ -1151,16 +1538,33 @@ fit_plain &lt;- plain_model$sample(data = stan_data, chains = 4, parallel_chains
 ## 4 sigma_b   0.111  0.106 0.0321  0.0288   0.0691 0.170  1.00    1550.    2051.
 ## 5 rho_ab   -0.327 -0.356 0.290   0.291   -0.749  0.202  1.00    1634.    2197.
 ## 6 sigma_e   0.119  0.119 0.00670 0.00660  0.109  0.131  1.00    3163.    2772.</code></pre>
-<p>The estimates match the <code>brms</code> fit up to Monte Carlo error, and the sampler reports no problems. With these data, the plain version works.</p>
+<p>The estimates match the <code>brms</code> fit up to Monte Carlo
+error, and the sampler reports no problems. With these data, the plain
+version works.</p>
 </div>
 <div id="stan-tricks" class="section level3">
 <h3>Two tricks</h3>
-<p>The plain program can struggle when the data say little about each group, because the stand effects and their SDs are then tightly linked in the posterior. Two changes fix most of this:</p>
+<p>The plain program can struggle when the data say little about each
+group, because the stand effects and their SDs are then tightly linked
+in the posterior. Two changes fix most of this:</p>
 <ul>
-<li><strong>The Cholesky factor.</strong> Stan works with <span class="math inline">\(L\)</span>, the lower-triangular matrix with <span class="math inline">\(LL^T = \Omega\)</span>. Any value Stan proposes for <code>cholesky_factor_corr</code> gives a valid correlation matrix, so the sampler can't leave the allowed region (the third problem in <a href="Week12_MixedModels.html#harder">why these models are harder to fit</a>), and it's cheaper to compute with.</li>
-<li><strong>Non-centered stand effects.</strong> Instead of sampling <span class="math inline">\((a_j, b_j)\)</span> directly, Stan samples standard Normal <span class="math inline">\(z_j\)</span> and computes <span class="math inline">\((a_j, b_j)^T = \text{diag}(\sigma_a, \sigma_b)\,L\,z_j\)</span>. This avoids the funnel that makes hierarchical models hard to sample (<a href="Week9_MCMC.html#hmc-failures">when HMC struggles</a>).</li>
+<li><strong>The Cholesky factor.</strong> Stan works with <span
+class="math inline">\(L\)</span>, the lower-triangular matrix with <span
+class="math inline">\(LL^T = \Omega\)</span>. Any value Stan proposes
+for <code>cholesky_factor_corr</code> gives a valid correlation matrix,
+so the sampler can’t leave the allowed region (the third problem in <a
+href="Week12_MixedModels.html#harder">why these models are harder to
+fit</a>), and it’s cheaper to compute with.</li>
+<li><strong>Non-centered stand effects.</strong> Instead of sampling
+<span class="math inline">\((a_j, b_j)\)</span> directly, Stan samples
+standard Normal <span class="math inline">\(z_j\)</span> and computes
+<span class="math inline">\((a_j, b_j)^T = \text{diag}(\sigma_a,
+\sigma_b)\,L\,z_j\)</span>. This avoids the funnel that makes
+hierarchical models hard to sample (<a
+href="Week9_MCMC.html#hmc-failures">when HMC struggles</a>).</li>
 </ul>
-<p>The program also replaces the loops with vectorized statements, which gives the same answer in less time.</p>
+<p>The program also replaces the loops with vectorized statements, which
+gives the same answer in less time.</p>
 <pre class="r"><code>slopes_code &lt;- &quot;
 data {
   int&lt;lower=1&gt; N;                       // stand-years
@@ -1216,7 +1620,10 @@ fit_stan &lt;- slopes_model$sample(data = stan_data, chains = 4, parallel_chains
 ## 4 sigma_ab[…  0.111  0.106 0.0317  0.0283   0.0688 0.170  1.00    1748.    2165.
 ## 5 rho_ab     -0.341 -0.366 0.282   0.292   -0.756  0.172  1.00    2259.    2415.
 ## 6 sigma_e     0.119  0.119 0.00664 0.00653  0.109  0.131  1.00    4092.    2598.</code></pre>
-<p>The two programs give the same posterior. With all 12 stands, the tricks mostly buy speed: more effective samples per second. They matter more when the data are thin. Here are both programs fit to the six stands with 5 to 12 years of records:</p>
+<p>The two programs give the same posterior. With all 12 stands, the
+tricks mostly buy speed: more effective samples per second. They matter
+more when the data are thin. Here are both programs fit to the six
+stands with 5 to 12 years of records:</p>
 <pre class="r"><code>plain_model &lt;- cmdstan_model(write_stan_file(plain_code))      # reuses the compiled programs
 slopes_model &lt;- cmdstan_model(write_stan_file(slopes_code))
 short &lt;- droplevels(drought[n_years[as.integer(drought$stand)] &lt;= 12, ])
@@ -1233,11 +1640,17 @@ short_compare &lt;- data.frame(
   ess_sigma_b = c(fit_plain_short$summary(&quot;sigma_b&quot;)$ess_bulk,
                   fit_stan_short$summary(&quot;sigma_ab[2]&quot;)$ess_bulk))</code></pre>
 <table>
+<colgroup>
+<col width="28%" />
+<col width="26%" />
+<col width="44%" />
+</colgroup>
 <thead>
 <tr class="header">
 <th align="left">Program</th>
 <th align="right">Divergent transitions</th>
-<th align="right">Effective sample size for <span class="math inline">\(\sigma_b\)</span></th>
+<th align="right">Effective sample size for <span
+class="math inline">\(\sigma_b\)</span></th>
 </tr>
 </thead>
 <tbody>
@@ -1253,27 +1666,87 @@ short_compare &lt;- data.frame(
 </tr>
 </tbody>
 </table>
-<p>The plain program now has 86 divergent transitions and only 101 effective samples for <span class="math inline">\(\sigma_b\)</span> out of 4000 draws: it is stuck in the funnel. The reparameterized program samples <span class="math inline">\(\sigma_b\)</span> far better, though a few divergences remain.<a href="#fn9" class="footnoteRef" id="fnref9"><sup>9</sup></a></p>
-<p>You rarely have to apply these tricks yourself. <code>brms</code> uses both by default: <code>stancode(fit_brms)</code> prints the program it wrote, which has the same Cholesky factor and non-centered stand effects. Writing the plain version first is still a good habit for a custom model. It is easier to check against the math, and once it runs you can reparameterize it.</p>
+<p>The plain program now has 86 divergent transitions and only 101
+effective samples for <span class="math inline">\(\sigma_b\)</span> out
+of 4000 draws: it is stuck in the funnel. The reparameterized program
+samples <span class="math inline">\(\sigma_b\)</span> far better, though
+a few divergences remain.<a href="#fn9" class="footnote-ref"
+id="fnref9"><sup>9</sup></a></p>
+<p>You rarely have to apply these tricks yourself. <code>brms</code>
+uses both by default: <code>stancode(fit_brms)</code> prints the program
+it wrote, which has the same Cholesky factor and non-centered stand
+effects. Writing the plain version first is still a good habit for a
+custom model. It is easier to check against the math, and once it runs
+you can reparameterize it.</p>
 </div>
 </div>
 <div id="ridge-prior" class="section level2">
 <h2>Bonus: ridge regression as a prior</h2>
-<p>A <a href="Week10_ModelComparison.html#regularization">ridge penalty</a> adds <span class="math inline">\(\lambda\sum\beta_k^2\)</span> to the NLL. A Normal(0, <span class="math inline">\(\sigma_\beta^2\)</span>) prior on each <span class="math inline">\(\beta_k\)</span> adds <span class="math inline">\(-\log p(\beta) = \sum\beta_k^2/(2\sigma_\beta^2)\)</span> plus a constant, which is the same penalty with <span class="math inline">\(\lambda = 1/(2\sigma_\beta^2)\)</span>; a Laplace prior gives the lasso (see <a href="Week10_ModelComparison.html#bayesian">Bayesian model comparison and shrinkage priors</a>). A random effect puts the same kind of penalty on the stand deviations: the <span class="math inline">\(\text{MVN}(0, G)\)</span> prior shrinks every <span class="math inline">\((a_j, b_j)\)</span> toward 0, with <span class="math inline">\(G\)</span> estimated rather than chosen. The <a href="#penalty">wiggliness penalty</a> on a spline works the same way.</p>
+<p>A <a href="Week10_ModelComparison.html#regularization">ridge
+penalty</a> adds <span
+class="math inline">\(\lambda\sum\beta_k^2\)</span> to the NLL. A
+Normal(0, <span class="math inline">\(\sigma_\beta^2\)</span>) prior on
+each <span class="math inline">\(\beta_k\)</span> adds <span
+class="math inline">\(-\log p(\beta) =
+\sum\beta_k^2/(2\sigma_\beta^2)\)</span> plus a constant, which is the
+same penalty with <span class="math inline">\(\lambda =
+1/(2\sigma_\beta^2)\)</span>; a Laplace prior gives the lasso (see <a
+href="Week10_ModelComparison.html#bayesian">Bayesian model comparison
+and shrinkage priors</a>). A random effect puts the same kind of penalty
+on the stand deviations: the <span class="math inline">\(\text{MVN}(0,
+G)\)</span> prior shrinks every <span class="math inline">\((a_j,
+b_j)\)</span> toward 0, with <span class="math inline">\(G\)</span>
+estimated rather than chosen. The <a href="#penalty">wiggliness
+penalty</a> on a spline works the same way.</p>
 </div>
 </div>
 <div id="gams" class="section level1">
 <h1>Splines, GAMs, and Gaussian processes</h1>
-<p>When no function from the 'bestiary' has the right shape, we can build one out of simple pieces. Let's start with some vocabulary:</p>
-<p>A <strong>spline</strong> is a weighted sum of <strong>basis functions</strong>.</p>
-<p>A <strong>basis function</strong> is a simple function which, along with additional independent basis functions, serves as a 'building block' for more complex functional forms. For example, a polynomial basis function would be something like <span class="math inline">\(x^2\)</span>, which can generate highly complex functions when combined with other polynomial basis functions like <span class="math inline">\(x\)</span> and <span class="math inline">\(x^3\)</span>.</p>
-<p><span class="math display">\[\mathbb{E}(y_i) = \beta_0 +\beta_1x_i+\beta_2x_i^2+\beta_3x_i^3+\ldots\]</span> Note that in this equation each basis function is assigned its own 'weight', which is completely analogous to a regression coefficient -- except that the entire set of coefficients and basis functions are describing a single functional relationship: <span class="math inline">\(\mathbb{E}(y_i) = f(x_i)\)</span>.</p>
-<p>In the end, fitting a spline is just another kind of linear model (<span class="math inline">\(\mathbf{y} = X\boldsymbol{\beta} + \boldsymbol{\varepsilon}\)</span>), where X is a matrix of basis functions (each column represents a basis function whose domain encompasses one or more of your predictor variables).</p>
-<p>In spline regressions like <strong>Generalized Additive Models (GAM)</strong>, a penalty on 'wiggliness' tries to prevent splines from fitting noise.<a href="#fn10" class="footnoteRef" id="fnref10"><sup>10</sup></a> A Gaussian process skips the basis functions and describes the curve as a sample from a multivariate normal distribution, using a covariance (or correlation) function (e.g., correlation decays with distance) to build a covariance matrix.</p>
+<p>When no function from the ‘bestiary’ has the right shape, we can
+build one out of simple pieces. Let’s start with some vocabulary:</p>
+<p>A <strong>spline</strong> is a weighted sum of <strong>basis
+functions</strong>.</p>
+<p>A <strong>basis function</strong> is a simple function which, along
+with additional independent basis functions, serves as a ‘building
+block’ for more complex functional forms. For example, a polynomial
+basis function would be something like <span
+class="math inline">\(x^2\)</span>, which can generate highly complex
+functions when combined with other polynomial basis functions like <span
+class="math inline">\(x\)</span> and <span
+class="math inline">\(x^3\)</span>.</p>
+<p><span class="math display">\[\mathbb{E}(y_i) = \beta_0
++\beta_1x_i+\beta_2x_i^2+\beta_3x_i^3+\ldots\]</span> Note that in this
+equation each basis function is assigned its own ‘weight’, which is
+completely analogous to a regression coefficient – except that the
+entire set of coefficients and basis functions are describing a single
+functional relationship: <span class="math inline">\(\mathbb{E}(y_i) =
+f(x_i)\)</span>.</p>
+<p>In the end, fitting a spline is just another kind of linear model
+(<span class="math inline">\(\mathbf{y} = X\boldsymbol{\beta} +
+\boldsymbol{\varepsilon}\)</span>), where X is a matrix of basis
+functions (each column represents a basis function whose domain
+encompasses one or more of your predictor variables).</p>
+<p>In spline regressions like <strong>Generalized Additive Models
+(GAM)</strong>, a penalty on ‘wiggliness’ tries to prevent splines from
+fitting noise.<a href="#fn10" class="footnote-ref"
+id="fnref10"><sup>10</sup></a> A Gaussian process skips the basis
+functions and describes the curve as a sample from a multivariate normal
+distribution, using a covariance (or correlation) function (e.g.,
+correlation decays with distance) to build a covariance matrix.</p>
 <div id="thermal" class="section level2">
 <h2>1. A thermal performance curve</h2>
-<p>Recall that the chytrid fungus (Bd) grows fastest at moderate temperatures and dies when it gets too warm, which is one reason warm ponds have less infection. Managers might want to know: <strong>above what water temperature does Bd stop growing?</strong></p>
-<p>To find out, we grow 48 Bd cultures on a thermal gradient plate (a block heated at one end and cooled at the other), so each culture sits at a slightly different temperature, and estimate each culture's growth rate <span class="math inline">\(r\)</span> (per day) from a week of optical density readings.<a href="#fn11" class="footnoteRef" id="fnref11"><sup>11</sup></a> These data are simulated; the curve they came from is in the code below, and none of the models on this page has that form.</p>
+<p>Recall that the chytrid fungus (Bd) grows fastest at moderate
+temperatures and dies when it gets too warm, which is one reason warm
+ponds have less infection. Managers might want to know: <strong>above
+what water temperature does Bd stop growing?</strong></p>
+<p>To find out, we grow 48 Bd cultures on a thermal gradient plate (a
+block heated at one end and cooled at the other), so each culture sits
+at a slightly different temperature, and estimate each culture’s growth
+rate <span class="math inline">\(r\)</span> (per day) from a week of
+optical density readings.<a href="#fn11" class="footnote-ref"
+id="fnref11"><sup>11</sup></a> These data are simulated; the curve they
+came from is in the code below, and none of the models on this page has
+that form.</p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/gradient-plate-1.png" width="720" style="display: block; margin: auto;" /></p>
 <pre class="r"><code># truth: a two-piece thermal performance curve (Gaussian rise, quadratic fall)
 tpc_true &lt;- function(temp) 0.3 * ifelse(temp &lt;= 20, exp(-((temp - 20) / 8)^2), 1 - ((temp - 20) / 8)^2)
@@ -1288,8 +1761,16 @@ head(bd)</code></pre>
 ## 4  5.4 -0.050
 ## 5  6.3 -0.016
 ## 6  6.5 -0.004</code></pre>
-<p>Thermal performance curves are typically asymmetric: a slow rise, followed by an optimum <span class="math inline">\(T_\text{opt}\)</span>, then falling steeply to a critical maximum <span class="math inline">\(\text{CT}_\text{max}\)</span> where growth stops.</p>
-<p>We might start by fitting a Gaussian (bell) curve as the functional form (since we suspect a unimodal functional form), using a location (<span class="math inline">\(T_\text{opt}\)</span>), and a spread parameter (<span class="math inline">\(width\)</span>):</p>
+<p>Thermal performance curves are typically asymmetric: a slow rise,
+followed by an optimum <span
+class="math inline">\(T_\text{opt}\)</span>, then falling steeply to a
+critical maximum <span
+class="math inline">\(\text{CT}_\text{max}\)</span> where growth
+stops.</p>
+<p>We might start by fitting a Gaussian (bell) curve as the functional
+form (since we suspect a unimodal functional form), using a location
+(<span class="math inline">\(T_\text{opt}\)</span>), and a spread
+parameter (<span class="math inline">\(width\)</span>):</p>
 <pre class="r"><code>bell &lt;- function(temp, rmax, topt, width) rmax * exp(-(temp - topt)^2 / (2 * width^2))
 nll_bell &lt;- function(par) {
   -sum(dnorm(bd$r, bell(bd$temp, par[1], par[2], par[3]), exp(par[4]), log = TRUE))
@@ -1300,15 +1781,29 @@ round(setNames(c(fit_bell$par[1:3], exp(fit_bell$par[4])), c(&quot;rmax&quot;, &
 ##  0.314 19.395  4.716  0.038</code></pre>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/bell-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
 <blockquote>
-<p><strong>Question:</strong> Which features of the scatter does the bell curve get wrong? Which of them matter for the management question?</p>
+<p><strong>Question:</strong> Which features of the scatter does the
+bell curve get wrong? Which of them matter for the management
+question?</p>
 </blockquote>
 </div>
 <div id="basis" class="section level2">
 <h2>2. Splines are linear models</h2>
-<p>A spline builds a curve from <span class="math inline">\(K\)</span> fixed <strong>basis functions</strong> <span class="math inline">\(B_1(x), \dots, B_K(x)\)</span> and estimated weights:</p>
-<p><span class="math display">\[f(x) = \sum_{k=1}^{K} \beta_k B_k(x)\]</span></p>
-<p>The basis functions are chosen in advance, so the only unknowns are the weights, and <span class="math inline">\(f\)</span> is linear in them. That makes the spline a linear model: each basis function becomes one column of the <a href="Week11_LinearModelsAndVariance.html#linear-algebra">model matrix</a>, and <code>lm()</code> estimates the weights. At the <span class="math inline">\(n\)</span> observed values <span class="math inline">\(x_1, \dots, x_n\)</span>,</p>
-<p><span class="math display">\[\begin{pmatrix} f(x_1) \\ f(x_2) \\ \vdots \\ f(x_n) \end{pmatrix}
+<p>A spline builds a curve from <span class="math inline">\(K\)</span>
+fixed <strong>basis functions</strong> <span
+class="math inline">\(B_1(x), \dots, B_K(x)\)</span> and estimated
+weights:</p>
+<p><span class="math display">\[f(x) = \sum_{k=1}^{K} \beta_k
+B_k(x)\]</span></p>
+<p>The basis functions are chosen in advance, so the only unknowns are
+the weights, and <span class="math inline">\(f\)</span> is linear in
+them. That makes the spline a linear model: each basis function becomes
+one column of the <a
+href="Week11_LinearModelsAndVariance.html#linear-algebra">model
+matrix</a>, and <code>lm()</code> estimates the weights. At the <span
+class="math inline">\(n\)</span> observed values <span
+class="math inline">\(x_1, \dots, x_n\)</span>,</p>
+<p><span class="math display">\[\begin{pmatrix} f(x_1) \\ f(x_2) \\
+\vdots \\ f(x_n) \end{pmatrix}
 = \begin{pmatrix}
 B_1(x_1) &amp; B_2(x_1) &amp; \cdots &amp; B_K(x_1) \\
 B_1(x_2) &amp; B_2(x_2) &amp; \cdots &amp; B_K(x_2) \\
@@ -1317,10 +1812,44 @@ B_1(x_n) &amp; B_2(x_n) &amp; \cdots &amp; B_K(x_n)
 \end{pmatrix}
 \begin{pmatrix} \beta_1 \\ \beta_2 \\ \vdots \\ \beta_K \end{pmatrix},
 \qquad \text{or} \qquad \mathbf{f} = X\boldsymbol{\beta}\]</span></p>
-<p>Row <span class="math inline">\(i\)</span> of <span class="math inline">\(X\)</span> holds every basis function evaluated at <span class="math inline">\(x_i\)</span>, and column <span class="math inline">\(k\)</span> holds one basis function evaluated at every <span class="math inline">\(x_i\)</span>. With Normal errors, <span class="math inline">\(y = X\boldsymbol\beta + \varepsilon\)</span>, the same form as any linear regression.</p>
-<p>Keep the basis function and its column apart. A basis function is a continuous curve, defined at every <span class="math inline">\(x\)</span>, like <span class="math inline">\(x^2\)</span>. Its column in the model matrix keeps only that curve's heights at the observed values of the covariate: the entry in row <span class="math inline">\(i\)</span>, column <span class="math inline">\(k\)</span> is <span class="math inline">\(B_k(x_i)\)</span>, the height of curve <span class="math inline">\(k\)</span> at observation <span class="math inline">\(i\)</span>'s value of <span class="math inline">\(x\)</span>. With the polynomial basis <span class="math inline">\(1, x, x^2\)</span>, a culture at 6 °C gets the row <span class="math inline">\((1, 6, 36)\)</span> and one at 15 °C gets <span class="math inline">\((1, 15, 225)\)</span>. The weights are estimated from these rows, but they multiply the whole curves, so the fitted <span class="math inline">\(f(x)\)</span> is defined at any temperature, observed or not.</p>
-<p>Typically, each covariate is assigned an independent set of basis functions- that is, each predictor variable gets its own model matrix and weights vector. However, you can also fit multivariate splines, where the basis functions cover (e.g.) a 2-D or even higher dimensional space. In this way, splines can be used to fit arbitrary interactions!</p>
-<p>The most common basis is the <strong>B-spline</strong>. Each cubic B-spline is a small 'bump' built from cubic pieces that join smoothly<a href="#fn12" class="footnoteRef" id="fnref12"><sup>12</sup></a> at points called <strong>knots</strong>,<a href="#fn13" class="footnoteRef" id="fnref13"><sup>13</sup></a> and it is zero outside a short stretch of <span class="math inline">\(x\)</span>. More knots mean more, narrower bumps and a more flexible curve. In R, <code>splines::bs()</code> builds the columns:</p>
+<p>Row <span class="math inline">\(i\)</span> of <span
+class="math inline">\(X\)</span> holds every basis function evaluated at
+<span class="math inline">\(x_i\)</span>, and column <span
+class="math inline">\(k\)</span> holds one basis function evaluated at
+every <span class="math inline">\(x_i\)</span>. With Normal errors,
+<span class="math inline">\(y = X\boldsymbol\beta +
+\varepsilon\)</span>, the same form as any linear regression.</p>
+<p>Keep the basis function and its column apart. A basis function is a
+continuous curve, defined at every <span
+class="math inline">\(x\)</span>, like <span
+class="math inline">\(x^2\)</span>. Its column in the model matrix keeps
+only that curve’s heights at the observed values of the covariate: the
+entry in row <span class="math inline">\(i\)</span>, column <span
+class="math inline">\(k\)</span> is <span
+class="math inline">\(B_k(x_i)\)</span>, the height of curve <span
+class="math inline">\(k\)</span> at observation <span
+class="math inline">\(i\)</span>’s value of <span
+class="math inline">\(x\)</span>. With the polynomial basis <span
+class="math inline">\(1, x, x^2\)</span>, a culture at 6 °C gets the row
+<span class="math inline">\((1, 6, 36)\)</span> and one at 15 °C gets
+<span class="math inline">\((1, 15, 225)\)</span>. The weights are
+estimated from these rows, but they multiply the whole curves, so the
+fitted <span class="math inline">\(f(x)\)</span> is defined at any
+temperature, observed or not.</p>
+<p>Typically, each covariate is assigned an independent set of basis
+functions- that is, each predictor variable gets its own model matrix
+and weights vector. However, you can also fit multivariate splines,
+where the basis functions cover (e.g.) a 2-D or even higher dimensional
+space. In this way, splines can be used to fit arbitrary
+interactions!</p>
+<p>The most common basis is the <strong>B-spline</strong>. Each cubic
+B-spline is a small ‘bump’ built from cubic pieces that join smoothly<a
+href="#fn12" class="footnote-ref" id="fnref12"><sup>12</sup></a> at
+points called <strong>knots</strong>,<a href="#fn13"
+class="footnote-ref" id="fnref13"><sup>13</sup></a> and it is zero
+outside a short stretch of <span class="math inline">\(x\)</span>. More
+knots mean more, narrower bumps and a more flexible curve. In R,
+<code>splines::bs()</code> builds the columns:</p>
 <pre class="r"><code>library(splines)
 X &lt;- bs(bd$temp, df = 6)          # 6 cubic B-spline columns (3 interior knots)
 round(head(X), 3)</code></pre>
@@ -1335,7 +1864,8 @@ round(head(X), 3)</code></pre>
 <pre><code>## [1] 10.375 16.400 22.650</code></pre>
 <pre class="r"><code>fit_bs6 &lt;- lm(r ~ bs(temp, df = 6), data = bd)
 fit_bs25 &lt;- lm(r ~ bs(temp, df = 25), data = bd)</code></pre>
-<p>Each row of <code>X</code> is read off the six curves at one culture's temperature. For the culture nearest 15 °C:</p>
+<p>Each row of <code>X</code> is read off the six curves at one
+culture’s temperature. For the culture nearest 15 °C:</p>
 <pre class="r"><code>i &lt;- which.min(abs(bd$temp - 15))
 bd$temp[i]</code></pre>
 <pre><code>## [1] 15.2</code></pre>
@@ -1343,11 +1873,35 @@ bd$temp[i]</code></pre>
 <pre><code>##     1     2     3     4     5     6 
 ## 0.002 0.285 0.631 0.082 0.000 0.000</code></pre>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/bs-row-plot-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>The tick marks along the bottom are the 48 observed temperatures. The model matrix holds the six curves' heights at those ticks and nowhere else. The last two entries in this row are zero, because each B-spline is zero away from its own neighborhood within the domain of <span class="math inline">\(x\)</span>; at any temperature, at most four of these cubic curves are nonzero.</p>
+<p>The tick marks along the bottom are the 48 observed temperatures. The
+model matrix holds the six curves’ heights at those ticks and nowhere
+else. The last two entries in this row are zero, because each B-spline
+is zero away from its own neighborhood within the domain of <span
+class="math inline">\(x\)</span>; at any temperature, at most four of
+these cubic curves are nonzero.</p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/bs-plot-1.png" width="864" style="display: block; margin: auto;" /></p>
-<p>The six-function fit (left: its basis functions, with dotted lines at the interior knots; the outer knots sit at the lowest and highest observed temperatures, where the curves end) has the right shape. With 25 basis functions, the curve is clearly fitting the noise.</p>
-<p>Other bases work the same way. The widget builds <span class="math inline">\(f(x)\)</span> from five kinds of basis functions and random weights. Polynomials (<span class="math inline">\(1, x, x^2, \dots\)</span>) are the oldest choice of basis function, but each power stretches across the whole range, so changing one weight moves the curve everywhere. B-splines and Gaussian bumps are local: each weight changes the curve over one stretch of <span class="math inline">\(x\)</span>.</p>
-<p>The fifth, the <strong>thin plate regression spline</strong>, is the default in <code>mgcv</code> (<code>s(x)</code> means <code>s(x, bs = &quot;tp&quot;)</code>). It has no knots to place. Instead it starts from one basis function per data point and keeps the <span class="math inline">\(k\)</span> combinations of them that matter most for smooth curves.<a href="#fn14" class="footnoteRef" id="fnref14"><sup>14</sup></a> The resulting basis functions are global and look irregular. Any rotation of them spans the same set of curves, and one rotation sorts them from smoothest to wiggliest; the widget's &quot;Columns&quot; menu switches between the two.</p>
+<p>The six-function fit (left: its basis functions, with dotted lines at
+the interior knots; the outer knots sit at the lowest and highest
+observed temperatures, where the curves end) has the right shape. With
+25 basis functions, the curve is clearly fitting the noise.</p>
+<p>Other bases work the same way. The widget builds <span
+class="math inline">\(f(x)\)</span> from five kinds of basis functions
+and random weights. Polynomials (<span class="math inline">\(1, x, x^2,
+\dots\)</span>) are the oldest choice of basis function, but each power
+stretches across the whole range, so changing one weight moves the curve
+everywhere. B-splines and Gaussian bumps are local: each weight changes
+the curve over one stretch of <span
+class="math inline">\(x\)</span>.</p>
+<p>The fifth, the <strong>thin plate regression spline</strong>, is the
+default in <code>mgcv</code> (<code>s(x)</code> means
+<code>s(x, bs = "tp")</code>). It has no knots to place. Instead it
+starts from one basis function per data point and keeps the <span
+class="math inline">\(k\)</span> combinations of them that matter most
+for smooth curves.<a href="#fn14" class="footnote-ref"
+id="fnref14"><sup>14</sup></a> The resulting basis functions are global
+and look irregular. Any rotation of them spans the same set of curves,
+and one rotation sorts them from smoothest to wiggliest; the widget’s
+“Columns” menu switches between the two.</p>
 <div class="w746sb" id="sb">
 <style>
 .w746sb{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:760px}
@@ -1580,17 +2134,47 @@ setType('bs');
 })();
 </script>
 </div>
-<p>Questions to explore with the widget are in this footnote.<a href="#fn15" class="footnoteRef" id="fnref15"><sup>15</sup></a></p>
+<p>Questions to explore with the widget are in this footnote.<a
+href="#fn15" class="footnote-ref" id="fnref15"><sup>15</sup></a></p>
 </div>
 <div id="penalty" class="section level2">
 <h2>3. Penalizing wiggliness</h2>
-<p>Choosing the number of knots by hand is awkward: too few and the curve can't bend where it needs to, too many and it overfits! The usual solution (commonly implemented in mgcv/GAM) is to use 'plenty' (i.e., more than enough) of basis functions and add a <strong>penalty</strong> to the NLL that grows with how wiggly the curve is:</p>
-<p><span class="math display">\[\text{NLL}_\text{pen}(\beta) = \text{NLL}(\beta) +
-\lambda \sum_{k=3}^{K} (\beta_k - 2\beta_{k-1} + \beta_{k-2})^2\]</span></p>
-<p>The penalty adds up squared second differences of neighboring weights, a stand-in for the curvature of <span class="math inline">\(f\)</span>.<a href="#fn16" class="footnoteRef" id="fnref16"><sup>16</sup></a> With <span class="math inline">\(\lambda = 0\)</span> we get the unpenalized <code>lm()</code> fit. As <span class="math inline">\(\lambda\)</span> grows, the weights are forced onto a straight line, and with evenly spaced knots so is <span class="math inline">\(f\)</span>. In between, the <strong>effective degrees of freedom</strong> (edf) measure how many parameters' worth of flexibility the curve uses; edf runs from <span class="math inline">\(K\)</span> (no penalty) down to 2 (a straight line).</p>
-<p>Choosing <span class="math inline">\(\lambda\)</span> is the remaining problem. <a href="Week10_ModelComparison.html#cross-validation">Cross-validation</a> would work, but <code>gam()</code> usually uses a faster route: it treats the wiggly part of the curve like a random effect and picks <span class="math inline">\(\lambda\)</span> by maximizing the restricted likelihood (REML), the way <code>lmer()</code> estimates <span class="math inline">\(\sigma_a\)</span> (the <a href="#penalty-prior">penalty-as-prior bonus</a> shows why this works).</p>
-<p>B-splines on evenly spaced knots with this difference penalty are called a <strong>P-spline</strong> (for penalized B-spline).<a href="#fn17" class="footnoteRef" id="fnref17"><sup>17</sup></a></p>
-<p>The widget fits the Bd data with a cubic P-spline and plots the REML criterion against <span class="math inline">\(\lambda\)</span>.</p>
+<p>Choosing the number of knots by hand is awkward: too few and the
+curve can’t bend where it needs to, too many and it overfits! The usual
+solution (commonly implemented in mgcv/GAM) is to use ‘plenty’ (i.e.,
+more than enough) of basis functions and add a <strong>penalty</strong>
+to the NLL that grows with how wiggly the curve is:</p>
+<p><span class="math display">\[\text{NLL}_\text{pen}(\beta) =
+\text{NLL}(\beta) +
+\lambda \sum_{k=3}^{K} (\beta_k - 2\beta_{k-1} +
+\beta_{k-2})^2\]</span></p>
+<p>The penalty adds up squared second differences of neighboring
+weights, a stand-in for the curvature of <span
+class="math inline">\(f\)</span>.<a href="#fn16" class="footnote-ref"
+id="fnref16"><sup>16</sup></a> With <span class="math inline">\(\lambda
+= 0\)</span> we get the unpenalized <code>lm()</code> fit. As <span
+class="math inline">\(\lambda\)</span> grows, the weights are forced
+onto a straight line, and with evenly spaced knots so is <span
+class="math inline">\(f\)</span>. In between, the <strong>effective
+degrees of freedom</strong> (edf) measure how many parameters’ worth of
+flexibility the curve uses; edf runs from <span
+class="math inline">\(K\)</span> (no penalty) down to 2 (a straight
+line).</p>
+<p>Choosing <span class="math inline">\(\lambda\)</span> is the
+remaining problem. <a
+href="Week10_ModelComparison.html#cross-validation">Cross-validation</a>
+would work, but <code>gam()</code> usually uses a faster route: it
+treats the wiggly part of the curve like a random effect and picks <span
+class="math inline">\(\lambda\)</span> by maximizing the restricted
+likelihood (REML), the way <code>lmer()</code> estimates <span
+class="math inline">\(\sigma_a\)</span> (the <a
+href="#penalty-prior">penalty-as-prior bonus</a> shows why this
+works).</p>
+<p>B-splines on evenly spaced knots with this difference penalty are
+called a <strong>P-spline</strong> (for penalized B-spline).<a
+href="#fn17" class="footnote-ref" id="fnref17"><sup>17</sup></a></p>
+<p>The widget fits the Bd data with a cubic P-spline and plots the REML
+criterion against <span class="math inline">\(\lambda\)</span>.</p>
 <div class="w746pf" id="pf">
 <style>
 .w746pf{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:760px}
@@ -1739,12 +2323,23 @@ setup();draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Start at 40 basis functions and <span class="math inline">\(\log_{10}\lambda = -4\)</span>, then raise <span class="math inline">\(\lambda\)</span>. What happens to edf, and why does the curve end up a sloped line rather than a flat one? Then press &quot;Jump to the REML minimum&quot; and try 10, 20, and 40 basis functions. How much does <span class="math inline">\(K\)</span> matter once <span class="math inline">\(\lambda\)</span> is chosen this way?</p>
+<p><strong>Question:</strong> Start at 40 basis functions and <span
+class="math inline">\(\log_{10}\lambda = -4\)</span>, then raise <span
+class="math inline">\(\lambda\)</span>. What happens to edf, and why
+does the curve end up a sloped line rather than a flat one? Then press
+“Jump to the REML minimum” and try 10, 20, and 40 basis functions. How
+much does <span class="math inline">\(K\)</span> matter once <span
+class="math inline">\(\lambda\)</span> is chosen this way?</p>
 </blockquote>
 </div>
 <div id="gam" class="section level2">
 <h2>4. Fitting a GAM</h2>
-<p>A <strong>generalized additive model</strong> (GAM) is a GLM in which some terms are smooth functions like this one: <span class="math inline">\(g(\mu_i) = \beta_0 + f_1(x_{1i}) + f_2(x_{2i}) + \dots\)</span>, with any link <span class="math inline">\(g\)</span> and response distribution. <code>mgcv::gam()</code> takes <code>s()</code> terms in an ordinary model formula:</p>
+<p>A <strong>generalized additive model</strong> (GAM) is a GLM in which
+some terms are smooth functions like this one: <span
+class="math inline">\(g(\mu_i) = \beta_0 + f_1(x_{1i}) + f_2(x_{2i}) +
+\dots\)</span>, with any link <span class="math inline">\(g\)</span> and
+response distribution. <code>mgcv::gam()</code> takes <code>s()</code>
+terms in an ordinary model formula:</p>
 <pre class="r"><code>library(mgcv)
 fit_gam &lt;- gam(r ~ s(temp, k = 20), data = bd, method = &quot;REML&quot;)
 summary(fit_gam)</code></pre>
@@ -1778,8 +2373,21 @@ summary(fit_gam)</code></pre>
 ## scale   0.02628135 0.020457942 0.03376239
 ## 
 ## Rank: 2/2</code></pre>
-<p><code>k = 20</code> sets the number of basis functions, an upper limit on flexibility; the penalty decides how much of it to use (edf 8.2 here). Ask for <code>method = &quot;REML&quot;</code>: <code>gam()</code>'s default, generalized cross-validation, tends to pick wigglier curves (edf 13.9 for these data).<a href="#fn18" class="footnoteRef" id="fnref18"><sup>18</sup></a> For counts, use <code>family = poisson</code> as in <code>glm()</code>.</p>
+<p><code>k = 20</code> sets the number of basis functions, an upper
+limit on flexibility; the penalty decides how much of it to use (edf 8.2
+here). Ask for <code>method = "REML"</code>: <code>gam()</code>’s
+default, generalized cross-validation, tends to pick wigglier curves
+(edf 13.9 for these data).<a href="#fn18" class="footnote-ref"
+id="fnref18"><sup>18</sup></a> For counts, use
+<code>family = poisson</code> as in <code>glm()</code>.</p>
 <table>
+<colgroup>
+<col width="43%" />
+<col width="22%" />
+<col width="9%" />
+<col width="9%" />
+<col width="15%" />
+</colgroup>
 <thead>
 <tr class="header">
 <th align="left">Model</th>
@@ -1814,16 +2422,48 @@ summary(fit_gam)</code></pre>
 </tbody>
 </table>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/gam-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
-<p>The GAM finds the zero-crossing in a way that the Gaussian can't! Its curve peaks at 20.2 °C and crosses zero at 28.0 °C; the bell puts the peak at 19.4 °C and never reaches zero.<a href="#fn19" class="footnoteRef" id="fnref19"><sup>19</sup></a></p>
+<p>The GAM finds the zero-crossing in a way that the Gaussian can’t! Its
+curve peaks at 20.2 °C and crosses zero at 28.0 °C; the bell puts the
+peak at 19.4 °C and never reaches zero.<a href="#fn19"
+class="footnote-ref" id="fnref19"><sup>19</sup></a></p>
 </div>
 <div id="gp" class="section level2">
 <h2>5. Gaussian processes</h2>
-<p>A penalized spline essentially puts a prior on basis-function weights.</p>
-<p>A <strong>Gaussian process</strong> (GP) puts a prior directly on the curve: the values of <span class="math inline">\(f\)</span> at any set of temperatures are multivariate Normal,</p>
-<p><span class="math display">\[f(x_1), \dots, f(x_n) \sim \text{MVN}(m\mathbf{1}, K), \qquad
-K_{ij} = \alpha^2 \exp\!\left(-\frac{(x_i - x_j)^2}{2\ell^2}\right)\]</span></p>
-<p>The <strong>kernel</strong> <span class="math inline">\(K_{ij}\)</span> says that cultures at similar temperatures have similar growth rates (note: there are many possible kernels- this one is just one of many possible kernels): the correlation falls from 1 to near 0 as the temperature gap grows past a few <strong>length-scales</strong> <span class="math inline">\(\ell\)</span>. The amplitude <span class="math inline">\(\alpha\)</span> sets how far <span class="math inline">\(f\)</span> wanders from its mean <span class="math inline">\(m\)</span>. This kernel (the squared exponential) gives very smooth curves. The exponential kernel, <span class="math inline">\(\exp(-|x_i - x_j|/\ell)\)</span>, gives rough ones, and for equally spaced times it is the <a href="Week12_MixedModels.html#ar1">AR(1) correlation</a> <span class="math inline">\(\phi^{|s-t|}\)</span> with <span class="math inline">\(\phi = e^{-1/\ell}\)</span>.<a href="#fn20" class="footnoteRef" id="fnref20"><sup>20</sup></a></p>
-<p>Adding Normal measurement noise gives <span class="math inline">\(y \sim \text{MVN}(m\mathbf{1}, K + \sigma_e^2 I)\)</span>, so the likelihood is one multivariate Normal density, with four parameters (<span class="math inline">\(m\)</span>, <span class="math inline">\(\alpha\)</span>, <span class="math inline">\(\ell\)</span>, <span class="math inline">\(\sigma_e\)</span>) to fit by <code>optim()</code>.<a href="#fn21" class="footnoteRef" id="fnref21"><sup>21</sup></a></p>
+<p>A penalized spline essentially puts a prior on basis-function
+weights.</p>
+<p>A <strong>Gaussian process</strong> (GP) puts a prior directly on the
+curve: the values of <span class="math inline">\(f\)</span> at any set
+of temperatures are multivariate Normal,</p>
+<p><span class="math display">\[f(x_1), \dots, f(x_n) \sim
+\text{MVN}(m\mathbf{1}, K), \qquad
+K_{ij} = \alpha^2 \exp\!\left(-\frac{(x_i -
+x_j)^2}{2\ell^2}\right)\]</span></p>
+<p>The <strong>kernel</strong> <span
+class="math inline">\(K_{ij}\)</span> says that cultures at similar
+temperatures have similar growth rates (note: there are many possible
+kernels- this one is just one of many possible kernels): the correlation
+falls from 1 to near 0 as the temperature gap grows past a few
+<strong>length-scales</strong> <span
+class="math inline">\(\ell\)</span>. The amplitude <span
+class="math inline">\(\alpha\)</span> sets how far <span
+class="math inline">\(f\)</span> wanders from its mean <span
+class="math inline">\(m\)</span>. This kernel (the squared exponential)
+gives very smooth curves. The exponential kernel, <span
+class="math inline">\(\exp(-|x_i - x_j|/\ell)\)</span>, gives rough
+ones, and for equally spaced times it is the <a
+href="Week12_MixedModels.html#ar1">AR(1) correlation</a> <span
+class="math inline">\(\phi^{|s-t|}\)</span> with <span
+class="math inline">\(\phi = e^{-1/\ell}\)</span>.<a href="#fn20"
+class="footnote-ref" id="fnref20"><sup>20</sup></a></p>
+<p>Adding Normal measurement noise gives <span class="math inline">\(y
+\sim \text{MVN}(m\mathbf{1}, K + \sigma_e^2 I)\)</span>, so the
+likelihood is one multivariate Normal density, with four parameters
+(<span class="math inline">\(m\)</span>, <span
+class="math inline">\(\alpha\)</span>, <span
+class="math inline">\(\ell\)</span>, <span
+class="math inline">\(\sigma_e\)</span>) to fit by
+<code>optim()</code>.<a href="#fn21" class="footnote-ref"
+id="fnref21"><sup>21</sup></a></p>
 <pre class="r"><code>dist_temp &lt;- abs(outer(bd$temp, bd$temp, &quot;-&quot;))
 nll_gp &lt;- function(par) {
   m &lt;- par[1]
@@ -1839,7 +2479,13 @@ names(gp_par) &lt;- c(&quot;m&quot;, &quot;alpha&quot;, &quot;ell&quot;, &quot;s
 round(gp_par, 3)</code></pre>
 <pre><code>##      m  alpha    ell  sigma 
 ## -0.057  0.320 10.102  0.027</code></pre>
-<p>The prediction at a new temperature <span class="math inline">\(x^*\)</span> is the conditional mean of <span class="math inline">\(f(x^*)\)</span> given the data, from the same MVN rules: <span class="math inline">\(\hat f(x^*) = m + k_*^T (K + \sigma_e^2 I)^{-1}(y - m\mathbf{1})\)</span>, where <span class="math inline">\(k_*\)</span> holds the covariances between <span class="math inline">\(f(x^*)\)</span> and the observed cultures.</p>
+<p>The prediction at a new temperature <span
+class="math inline">\(x^*\)</span> is the conditional mean of <span
+class="math inline">\(f(x^*)\)</span> given the data, from the same MVN
+rules: <span class="math inline">\(\hat f(x^*) = m + k_*^T (K +
+\sigma_e^2 I)^{-1}(y - m\mathbf{1})\)</span>, where <span
+class="math inline">\(k_*\)</span> holds the covariances between <span
+class="math inline">\(f(x^*)\)</span> and the observed cultures.</p>
 <pre class="r"><code>gp_predict &lt;- function(new_temp, p = gp_par) {
   K &lt;- p[&quot;alpha&quot;]^2 * exp(-dist_temp^2 / (2 * p[&quot;ell&quot;]^2)) + p[&quot;sigma&quot;]^2 * diag(nrow(bd))
   k_star &lt;- p[&quot;alpha&quot;]^2 * exp(-outer(new_temp, bd$temp, &quot;-&quot;)^2 / (2 * p[&quot;ell&quot;]^2))
@@ -1849,8 +2495,20 @@ gp_fit_grid &lt;- gp_predict(temp_grid)
 max(abs(gp_fit_grid - pg$fit))          # largest gap between the GP and GAM curves</code></pre>
 <pre><code>## [1] 0.0112882</code></pre>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/gp-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
-<p>The GP and the GAM give nearly the same curve, with length-scale <span class="math inline">\(\hat\ell =\)</span> 10.1 °C. That's no accident: a penalized spline and a GP are both a smooth curve with a multivariate Normal prior, one written through basis weights and the other through a kernel. The bonus page on <a href="Bonus_SmoothsAndCovariance.html">smooths and correlated errors</a> works through this equivalence with numbers.</p>
-<p>In the widget, choose a kernel and length-scale, draw random curves from the prior, then click to add observations and see the posterior. For a longer interactive tour (kernels, conditioning on data, and combining kernels), see <a href="https://distill.pub/2019/visual-exploration-gaussian-processes/">A Visual Exploration of Gaussian Processes</a> (Görtler, Kehlbeck, and Deussen 2019, <em>Distill</em>).</p>
+<p>The GP and the GAM give nearly the same curve, with length-scale
+<span class="math inline">\(\hat\ell =\)</span> 10.1 °C. That’s no
+accident: a penalized spline and a GP are both a smooth curve with a
+multivariate Normal prior, one written through basis weights and the
+other through a kernel. The bonus page on <a
+href="Bonus_SmoothsAndCovariance.html">smooths and correlated errors</a>
+works through this equivalence with numbers.</p>
+<p>In the widget, choose a kernel and length-scale, draw random curves
+from the prior, then click to add observations and see the posterior.
+For a longer interactive tour (kernels, conditioning on data, and
+combining kernels), see <a
+href="https://distill.pub/2019/visual-exploration-gaussian-processes/">A
+Visual Exploration of Gaussian Processes</a> (Görtler, Kehlbeck, and
+Deussen 2019, <em>Distill</em>).</p>
 <div class="w746gp" id="gp">
 <style>
 .w746gp{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:760px}
@@ -2005,20 +2663,46 @@ draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Add the example points. Switch the kernel from squared exponential to exponential. What changes about the curves between the observations? Then shrink <span class="math inline">\(\ell\)</span> to 0.3: what does the posterior do far from any observation?</p>
+<p><strong>Question:</strong> Add the example points. Switch the kernel
+from squared exponential to exponential. What changes about the curves
+between the observations? Then shrink <span
+class="math inline">\(\ell\)</span> to 0.3: what does the posterior do
+far from any observation?</p>
 </blockquote>
-<p>The <span class="math inline">\(x\)</span> in a GP can be any continuous gradient that can define a 'distance': temperature, time, or position. Replace <span class="math inline">\(|x_i - x_j|\)</span> with the distance between two sampling sites and the same kernel describes how similar nearby sites are, which is the core of spatial regression models (in geostatistics, prediction from this model is called 'kriging').</p>
+<p>The <span class="math inline">\(x\)</span> in a GP can be any
+continuous gradient that can define a ‘distance’: temperature, time, or
+position. Replace <span class="math inline">\(|x_i - x_j|\)</span> with
+the distance between two sampling sites and the same kernel describes
+how similar nearby sites are, which is the core of spatial regression
+models (in geostatistics, prediction from this model is called
+‘kriging’).</p>
 </div>
 <div id="gam-discussion" class="section level2">
 <h2>Discussion</h2>
-<p><strong>Q1.</strong> At 32 °C, outside the plate's range, the bell predicts a growth rate of 0.009 per day, the GAM -0.315, and the GP -0.265. Why do they disagree, and which (if any) would you use to say whether Bd survives in a 32 °C pond?</p>
-<p><strong>Q2.</strong> The GAM beats the bell by 30.6 AIC units. A colleague concludes that &quot;Bd's thermal performance curve is asymmetric.&quot; What has the comparison corroborated, and what hasn't it? What parametric rival would you add?</p>
-<p><strong>Q3.</strong> A manager wants one number: the temperature at which Bd stops growing, with an interval. The bell has a parameter for <span class="math inline">\(T_\text{opt}\)</span>; the GAM has no parameter for anything. Which model would you report from, and how?</p>
+<p><strong>Q1.</strong> At 32 °C, outside the plate’s range, the bell
+predicts a growth rate of 0.009 per day, the GAM -0.315, and the GP
+-0.265. Why do they disagree, and which (if any) would you use to say
+whether Bd survives in a 32 °C pond?</p>
+<p><strong>Q2.</strong> The GAM beats the bell by 30.6 AIC units. A
+colleague concludes that “Bd’s thermal performance curve is asymmetric.”
+What has the comparison corroborated, and what hasn’t it? What
+parametric rival would you add?</p>
+<p><strong>Q3.</strong> A manager wants one number: the temperature at
+which Bd stops growing, with an interval. The bell has a parameter for
+<span class="math inline">\(T_\text{opt}\)</span>; the GAM has no
+parameter for anything. Which model would you report from, and how?</p>
 </div>
 <div id="spline-smoothness" class="section level2">
 <h2>Bonus: how smooth is a cubic spline?</h2>
-<p>Every weighted sum of cubic B-splines is smooth, whatever the weights. The reason shows up in the derivatives. Within each stretch between knots, the spline is a single cubic polynomial, so all its derivatives exist there. The only places it could break are the knots, where one cubic piece hands off to the next.</p>
-<p><code>splines::splineDesign()</code> evaluates B-splines and their derivatives, so the derivatives of the six-function fit from <a href="#basis">splines as linear models</a> are its weights times the derivatives of the basis functions:</p>
+<p>Every weighted sum of cubic B-splines is smooth, whatever the
+weights. The reason shows up in the derivatives. Within each stretch
+between knots, the spline is a single cubic polynomial, so all its
+derivatives exist there. The only places it could break are the knots,
+where one cubic piece hands off to the next.</p>
+<p><code>splines::splineDesign()</code> evaluates B-splines and their
+derivatives, so the derivatives of the six-function fit from <a
+href="#basis">splines as linear models</a> are its weights times the
+derivatives of the basis functions:</p>
 <pre class="r"><code>bk &lt;- attr(X, &quot;Boundary.knots&quot;)
 all_knots &lt;- c(rep(bk[1], 4), attr(X, &quot;knots&quot;), rep(bk[2], 4))
 spline_deriv &lt;- function(x, d, fit = fit_bs6) {
@@ -2037,24 +2721,78 @@ round(jumps, 6)    # change across each knot (left vs. right of it)</code></pre>
 <p>Reading down the panels (dotted lines are the knots):</p>
 <ul>
 <li>The curve and its slope show no trace of the knots.</li>
-<li>The curvature is a straight line within each stretch (the second derivative of a cubic is linear) and changes direction at the knots, but it never jumps.</li>
-<li>The third derivative is a constant within each stretch and jumps at every knot (barely, at the middle one).</li>
+<li>The curvature is a straight line within each stretch (the second
+derivative of a cubic is linear) and changes direction at the knots, but
+it never jumps.</li>
+<li>The third derivative is a constant within each stretch and jumps at
+every knot (barely, at the middle one).</li>
 </ul>
-<p>So a cubic spline is continuous in its value, slope, and curvature, and the first break comes in the third derivative. Each cubic B-spline is built to have exactly this property, and a weighted sum inherits it: the derivative of a sum is the sum of the derivatives, so if every <span class="math inline">\(B_k&#39;&#39;\)</span> is continuous at a knot, so is <span class="math inline">\(\sum_k \beta_k B_k&#39;&#39;\)</span>. That is why the weights can't create a corner.<a href="#fn22" class="footnoteRef" id="fnref22"><sup>22</sup></a> A jump in the third derivative is invisible to the eye, which notices a jump in value or slope easily and a jump in curvature only sometimes.<a href="#fn23" class="footnoteRef" id="fnref23"><sup>23</sup></a></p>
+<p>So a cubic spline is continuous in its value, slope, and curvature,
+and the first break comes in the third derivative. Each cubic B-spline
+is built to have exactly this property, and a weighted sum inherits it:
+the derivative of a sum is the sum of the derivatives, so if every <span
+class="math inline">\(B_k&#39;&#39;\)</span> is continuous at a knot, so
+is <span class="math inline">\(\sum_k \beta_k B_k&#39;&#39;\)</span>.
+That is why the weights can’t create a corner.<a href="#fn22"
+class="footnote-ref" id="fnref22"><sup>22</sup></a> A jump in the third
+derivative is invisible to the eye, which notices a jump in value or
+slope easily and a jump in curvature only sometimes.<a href="#fn23"
+class="footnote-ref" id="fnref23"><sup>23</sup></a></p>
 <blockquote>
-<p><strong>Question:</strong> Picture the same four panels for a spline of degree 1 (straight pieces joined at the knots, the tent-shaped basis in the <a href="#basis">basis widget</a>). Which panel is the first to break at the knots, and how?</p>
+<p><strong>Question:</strong> Picture the same four panels for a spline
+of degree 1 (straight pieces joined at the knots, the tent-shaped basis
+in the <a href="#basis">basis widget</a>). Which panel is the first to
+break at the knots, and how?</p>
 </blockquote>
 </div>
 <div id="penalty-prior" class="section level2">
 <h2>Bonus: the penalty is a prior</h2>
-<p>Why can REML choose <span class="math inline">\(\lambda\)</span>? Because <strong>the penalty is a prior.</strong> As in the <a href="#ridge-prior">ridge bonus</a>, a penalty <span class="math inline">\(\lambda \sum d_k^2\)</span> on the second differences <span class="math inline">\(d_k\)</span> is what a Normal(0, <span class="math inline">\(\sigma_d^2\)</span>) prior on each <span class="math inline">\(d_k\)</span> adds to the NLL, with <span class="math inline">\(\lambda = 1/(2\sigma_d^2)\)</span>. Read that way, the wiggly part of the curve is a random effect: a set of deviations drawn from a Normal distribution whose SD <span class="math inline">\(\sigma_d\)</span> is estimated from the data. So <span class="math inline">\(\lambda\)</span> can be chosen the way <code>lmer()</code> estimates <span class="math inline">\(\sigma_a\)</span>, by maximizing the restricted likelihood (REML) with the weights integrated out!<a href="#fn24" class="footnoteRef" id="fnref24"><sup>24</sup></a></p>
-<p>Drawn as a DAG, a <a href="#penalty">P-spline</a> has the same levels as the <a href="#what-hierarchical">random slope model</a>, with basis weights in place of stands:</p>
+<p>Why can REML choose <span class="math inline">\(\lambda\)</span>?
+Because <strong>the penalty is a prior.</strong> As in the <a
+href="#ridge-prior">ridge bonus</a>, a penalty <span
+class="math inline">\(\lambda \sum d_k^2\)</span> on the second
+differences <span class="math inline">\(d_k\)</span> is what a Normal(0,
+<span class="math inline">\(\sigma_d^2\)</span>) prior on each <span
+class="math inline">\(d_k\)</span> adds to the NLL, with <span
+class="math inline">\(\lambda = 1/(2\sigma_d^2)\)</span>. Read that way,
+the wiggly part of the curve is a random effect: a set of deviations
+drawn from a Normal distribution whose SD <span
+class="math inline">\(\sigma_d\)</span> is estimated from the data. So
+<span class="math inline">\(\lambda\)</span> can be chosen the way
+<code>lmer()</code> estimates <span
+class="math inline">\(\sigma_a\)</span>, by maximizing the restricted
+likelihood (REML) with the weights integrated out!<a href="#fn24"
+class="footnote-ref" id="fnref24"><sup>24</sup></a></p>
+<p>Drawn as a DAG, a <a href="#penalty">P-spline</a> has the same levels
+as the <a href="#what-hierarchical">random slope model</a>, with basis
+weights in place of stands:</p>
 <p><img src="Week13_HierarchicalModelsAndGAMs_files/figure-html/dag-pspline-1.png" width="768" style="display: block; margin: auto;" /></p>
-<p>The second-difference prior says <span class="math inline">\(\beta_k \sim \text{Normal}(2\beta_{k-1} - \beta_{k-2},\ \sigma_d^2)\)</span> for <span class="math inline">\(k \geq 3\)</span>, so each weight's parents are the two weights before it plus the shared <span class="math inline">\(\sigma_d\)</span>; that is why arrows also run along level 2. For example, <span class="math inline">\(\beta_3\)</span>'s prior mean, <span class="math inline">\(2\beta_2 - \beta_1\)</span>, is where a straight line through <span class="math inline">\(\beta_1\)</span> and <span class="math inline">\(\beta_2\)</span> lands at <span class="math inline">\(k = 3\)</span>. The first two weights have no parents to pool toward, so they get only a flat prior, like fixed effects. The dashed boxes are priors on <span class="math inline">\(\sigma_d\)</span> and <span class="math inline">\(\sigma_e\)</span>, which only a fully Bayesian fit (see <a href="#smooth-brms">a smooth in brms</a>) has.<a href="#fn25" class="footnoteRef" id="fnref25"><sup>25</sup></a></p>
+<p>The second-difference prior says <span class="math inline">\(\beta_k
+\sim \text{Normal}(2\beta_{k-1} - \beta_{k-2},\ \sigma_d^2)\)</span> for
+<span class="math inline">\(k \geq 3\)</span>, so each weight’s parents
+are the two weights before it plus the shared <span
+class="math inline">\(\sigma_d\)</span>; that is why arrows also run
+along level 2. For example, <span
+class="math inline">\(\beta_3\)</span>’s prior mean, <span
+class="math inline">\(2\beta_2 - \beta_1\)</span>, is where a straight
+line through <span class="math inline">\(\beta_1\)</span> and <span
+class="math inline">\(\beta_2\)</span> lands at <span
+class="math inline">\(k = 3\)</span>. The first two weights have no
+parents to pool toward, so they get only a flat prior, like fixed
+effects. The dashed boxes are priors on <span
+class="math inline">\(\sigma_d\)</span> and <span
+class="math inline">\(\sigma_e\)</span>, which only a fully Bayesian fit
+(see <a href="#smooth-brms">a smooth in brms</a>) has.<a href="#fn25"
+class="footnote-ref" id="fnref25"><sup>25</sup></a></p>
 </div>
 <div id="derived" class="section level2">
 <h2>Bonus: uncertainty in derived quantities</h2>
-<p><span class="math inline">\(T_\text{opt}\)</span> and <span class="math inline">\(\text{CT}_\text{max}\)</span> aren't parameters of the GAM, but they are functions of its weights. <code>gam()</code> returns an approximate posterior for the weights (MVN, with covariance <code>vcov(fit_gam)</code>), so we can draw many sets of weights, compute both quantities for each curve, and summarize:</p>
+<p><span class="math inline">\(T_\text{opt}\)</span> and <span
+class="math inline">\(\text{CT}_\text{max}\)</span> aren’t parameters of
+the GAM, but they are functions of its weights. <code>gam()</code>
+returns an approximate posterior for the weights (MVN, with covariance
+<code>vcov(fit_gam)</code>), so we can draw many sets of weights,
+compute both quantities for each curve, and summarize:</p>
 <pre class="r"><code>Xp &lt;- predict(fit_gam, data.frame(temp = temp_grid), type = &quot;lpmatrix&quot;)   # basis at each grid point
 set.seed(746)
 beta_sims &lt;- rmvnorm(2000, coef(fit_gam), vcov(fit_gam))
@@ -2073,7 +2811,9 @@ round(rbind(topt = quantile(topt_sims, c(0.5, 0.025, 0.975)),
 </div>
 <div id="smooth-brms" class="section level2">
 <h2>Bonus: a smooth in brms</h2>
-<p><code>brms</code> accepts <code>mgcv</code>'s <code>s()</code> terms and fits them as random effects, which makes the <a href="#penalty-prior">penalty-as-prior</a> idea concrete:</p>
+<p><code>brms</code> accepts <code>mgcv</code>’s <code>s()</code> terms
+and fits them as random effects, which makes the <a
+href="#penalty-prior">penalty-as-prior</a> idea concrete:</p>
 <pre class="r"><code>fit_brms_gam &lt;- brm(r ~ s(temp, k = 20), data = bd, backend = &quot;cmdstanr&quot;,
                     chains = 4, cores = 4, seed = 746, refresh = 0,
                     control = list(adapt_delta = 0.95))</code></pre>
@@ -2101,11 +2841,19 @@ round(rbind(topt = quantile(topt_sims, c(0.5, 0.025, 0.975)),
 ## Draws were sampled using sample(hmc). For each parameter, Bulk_ESS
 ## and Tail_ESS are effective sample size measures, and Rhat is the potential
 ## scale reduction factor on split chains (at convergence, Rhat = 1).</code></pre>
-<p>The <code>sds(stemp_1)</code> line is the SD of the smooth's wiggly part (the <span class="math inline">\(\sigma_d\)</span> in the <a href="#penalty-prior">penalty-as-prior bonus</a>), on a different scale from <code>gam.vcomp()</code>'s because the two packages scale the basis functions differently. In <code>stancode(fit_brms_gam)</code>, the wiggly weights are standard Normal draws multiplied by that SD, the same non-centered form as the <a href="#stan-model">random slopes in Stan</a>.</p>
+<p>The <code>sds(stemp_1)</code> line is the SD of the smooth’s wiggly
+part (the <span class="math inline">\(\sigma_d\)</span> in the <a
+href="#penalty-prior">penalty-as-prior bonus</a>), on a different scale
+from <code>gam.vcomp()</code>’s because the two packages scale the basis
+functions differently. In <code>stancode(fit_brms_gam)</code>, the
+wiggly weights are standard Normal draws multiplied by that SD, the same
+non-centered form as the <a href="#stan-model">random slopes in
+Stan</a>.</p>
 </div>
 <div id="gam-terms" class="section level2">
 <h2>Bonus: GAMs with more terms</h2>
-<p>Smooths combine with everything else in a model formula. Some forms that come up in ecological data:</p>
+<p>Smooths combine with everything else in a model formula. Some forms
+that come up in ecological data:</p>
 <table>
 <colgroup>
 <col width="41%" />
@@ -2120,23 +2868,28 @@ round(rbind(topt = quantile(topt_sims, c(0.5, 0.025, 0.975)),
 <tbody>
 <tr class="odd">
 <td align="left"><code>y ~ s(x1) + s(x2) + x3</code></td>
-<td align="left">two smooth effects and a linear one, added together</td>
+<td align="left">two smooth effects and a linear one, added
+together</td>
 </tr>
 <tr class="even">
 <td align="left"><code>y ~ f + s(x, by = f)</code></td>
-<td align="left">a separate smooth of <code>x</code> for each level of factor <code>f</code></td>
+<td align="left">a separate smooth of <code>x</code> for each level of
+factor <code>f</code></td>
 </tr>
 <tr class="odd">
-<td align="left"><code>y ~ s(x) + s(g, bs = &quot;re&quot;)</code></td>
-<td align="left">a smooth plus a random intercept for group <code>g</code></td>
+<td align="left"><code>y ~ s(x) + s(g, bs = "re")</code></td>
+<td align="left">a smooth plus a random intercept for group
+<code>g</code></td>
 </tr>
 <tr class="even">
-<td align="left"><code>y ~ s(x) + s(x, g, bs = &quot;fs&quot;)</code></td>
-<td align="left">a shared smooth plus group-level smooths, shrunk toward it</td>
+<td align="left"><code>y ~ s(x) + s(x, g, bs = "fs")</code></td>
+<td align="left">a shared smooth plus group-level smooths, shrunk toward
+it</td>
 </tr>
 <tr class="odd">
 <td align="left"><code>y ~ te(x1, x2)</code></td>
-<td align="left">a smooth surface in two variables (for example, a temperature-by-moisture response)</td>
+<td align="left">a smooth surface in two variables (for example, a
+temperature-by-moisture response)</td>
 </tr>
 <tr class="even">
 <td align="left"><code>y ~ s(lon, lat)</code></td>
@@ -2144,37 +2897,196 @@ round(rbind(topt = quantile(topt_sims, c(0.5, 0.025, 0.975)),
 </tr>
 </tbody>
 </table>
-<p>Pedersen et al. (2019, <em>PeerJ</em> 7: e6876) describe these hierarchical GAMs and when to use each, with ecological examples.</p>
+<p>Pedersen et al. (2019, <em>PeerJ</em> 7: e6876) describe these
+hierarchical GAMs and when to use each, with ecological examples.</p>
 </div>
 </div>
-<div class="footnotes">
+<div class="footnotes footnotes-end-of-document">
 <hr />
 <ol>
-<li id="fn1"><p>These DAGs are a different use of the idea than the <a href="Week10_ModelComparison.html#dags">causal diagrams</a> of Week 10. There an arrow claims that one real-world variable affects another. Here an arrow describes the model: each node's distribution is written conditional on its parents, and the joint distribution of everything is the product of those conditional pieces. Diagrams like this are also called Bayesian networks or plate diagrams.<a href="#fnref1">↩</a></p></li>
-<li id="fn2"><p>One nuance is that if the likelihood is specified directly as a multivariate Normal with pre-specified correlations in the variance-covariance matrix (e.g., correlation within stands in the random intercept framework), and fitted directly using a function like <code>gls()</code>, there is no easy way to recover information about the specific random slopes or intercepts in the data-layer model. Therefore, these models are often NOT called 'hierarchical' (instead, these models are usually called marginal or correlated-errors models). For example, a negative binomial likelihood is simply a convenient distribution for overdispersed counts. Even though we COULD specify the NB likelihood as a Poisson count with an unobserved, gamma-distributed rate (a hierarchical model) we typically don't call this a hierarchical model.<a href="#fnref2">↩</a></p></li>
-<li id="fn3"><p>Capture-recapture analysis (which I work with a lot!) works the same way: we usually integrate the likelihood across all possible alive/dead states an animal could have had, resulting in a single likelihood function (often a multinomial distribution).<a href="#fnref3">↩</a></p></li>
-<li id="fn4"><p>Marginalizing a Normal model only takes building the covariance matrix of a multivariate Normal, which is much more straightforward than integrating across the random effects for other response distributions.<a href="#fnref4">↩</a></p></li>
-<li id="fn5"><p>The LKJ prior is named for Lewandowski, Kurowicka, and Joe (2009, <em>Journal of Multivariate Analysis</em>). Older BUGS and JAGS code often used an inverse-Wishart prior on <span class="math inline">\(G\)</span> instead, which ties the prior on the SDs to the prior on the correlations; splitting them makes each easier to choose.<a href="#fnref5">↩</a></p></li>
-<li id="fn6"><p><code>brms</code> puts the <code>Intercept</code> prior on the intercept at the <em>sample mean</em> of each predictor, not at zero. Here the mean of <code>precip10</code> is 0.13, so the two are close.<a href="#fnref6">↩</a></p></li>
-<li id="fn7"><p>Without the <code>prior</code> argument, <code>brms</code> uses an LKJ(1) prior on the correlations and half-Student-<span class="math inline">\(t\)</span> priors on the SDs. <code>rstanarm::stan_lmer()</code> fits the same formula from precompiled models, so it skips the compile step.<a href="#fnref7">↩</a></p></li>
-<li id="fn8"><p>For a 2 <span class="math inline">\(\times\)</span> 2 matrix the LKJ(<span class="math inline">\(\eta\)</span>) prior is the same as <span class="math inline">\((\rho_{ab} + 1)/2 \sim \text{Beta}(\eta, \eta)\)</span> (see <a href="#lkj">priors for a covariance matrix</a>), so the program can put the prior on <span class="math inline">\(\rho_{ab}\)</span> directly. For bigger matrices you need the LKJ distribution itself.<a href="#fnref8">↩</a></p></li>
-<li id="fn9"><p>Raising <code>adapt_delta</code> (e.g. <code>adapt_delta = 0.99</code> in <code>$sample()</code>) makes Stan take smaller steps and usually clears the rest.<a href="#fnref9">↩</a></p></li>
-<li id="fn10"><p>The penalty is a prior! This makes the fitted spline a kind of random effect (see the <a href="#penalty-prior">penalty-as-prior bonus</a>).<a href="#fnref10">↩</a></p></li>
-<li id="fn11"><p>Some growth rates are negative. At the cold end, where true growth is near zero, these are measurement error: optical density changes little over a week, so noise can make a slow culture look like it is shrinking. At the hot end, a negative rate can be real: above the critical maximum, cells die and optical density falls. Real thermal performance data often include negative rates at one or both extremes, so a model for them should allow it.<a href="#fnref11">↩</a></p></li>
-<li id="fn12"><p>Smoothly here means the pieces match in value, slope, and curvature at each knot. The <a href="#spline-smoothness">smoothness bonus</a> plots these derivatives.<a href="#fnref12">↩</a></p></li>
-<li id="fn13"><p>Knots are the values of <span class="math inline">\(x\)</span> where one polynomial piece ends and the next begins. Between two neighboring knots, every basis function, and so the whole spline, is a single cubic. Knots are chosen before fitting, not estimated, and they need not fall on data points. A cubic B-spline spans four knot intervals (fewer near the ends, where the boundary knots are repeated) and is zero outside them, so each knot is where some basis functions start or stop. By default <code>bs()</code> puts the interior knots at quantiles of <span class="math inline">\(x\)</span>, so each interval holds about the same number of observations, and adds a boundary knot at each end of the data. A cubic basis without an intercept column has (number of interior knots + 3) functions, which is why <code>df = 6</code> gives 3 interior knots. Penalized splines usually place many knots and let the penalty decide how much flexibility to use.<a href="#fnref13">↩</a></p></li>
-<li id="fn14"><p>In one dimension, the full thin plate spline puts a cubic <span class="math inline">\(|x - x_i|^3\)</span> at every data point <span class="math inline">\(x_i\)</span>, plus a constant and a straight line, so it is a cubic spline with a knot at every data point. Wood (2003, <em>Journal of the Royal Statistical Society B</em> 65: 95-114) made it practical: take the eigenvectors of the <span class="math inline">\(n \times n\)</span> matrix of those cubics at the data, keep the <span class="math inline">\(k\)</span> with the largest eigenvalues (constrained to leave the straight line unpenalized), and use them as the basis. The widget does this for 40 evenly spaced data points. The same idea extends to two or more covariates, where knot placement is hardest, and the basis doesn't change if the axes are rotated, which suits coordinates like easting and northing.<a href="#fnref14">↩</a></p></li>
-<li id="fn15"><p>(1) With B-splines of degree 1 (tent basis functions) and 4 interior knots, where can the function bend? Switch to degree 3 and compare. Then choose the polynomial basis with highest power 12 and randomize a few times: where does the function do most of its moving? (2) Switch the weights to a random walk and lower the step SD. What happens to the function, and what would you have to assume about the weights to get a smooth curve from many knots? (3) Choose the thin plate basis with <span class="math inline">\(k = 10\)</span> and switch the columns between &quot;as built&quot; and &quot;rotated, smoothest first.&quot; Can one set of columns make any curve the other can't? If a penalty shrinks some weights toward zero, which rotated columns should it shrink hardest?<a href="#fnref15">↩</a></p></li>
-<li id="fn16"><p>The integral of <span class="math inline">\(f&#39;&#39;(x)^2\)</span> is the other common choice.<a href="#fnref16">↩</a></p></li>
-<li id="fn17"><p>Eilers and Marx (1996, <em>Statistical Science</em> 11: 89-121) introduced the name. Other penalized splines differ in the basis or the penalty (for example, the integral of <span class="math inline">\(f&#39;&#39;(x)^2\)</span>), but they work the same way.<a href="#fnref17">↩</a></p></li>
-<li id="fn18"><p><code>gam()</code>'s default basis is the <a href="#basis">thin plate regression spline</a> from the basis widget; <code>s(temp, bs = &quot;ps&quot;)</code> asks for the P-spline from the penalty widget instead. With REML both give nearly the same curve here.<a href="#fnref18">↩</a></p></li>
-<li id="fn19"><p>AIC for a GAM uses the edf as its parameter count; it's a reasonable guide, not an exact one, since <span class="math inline">\(\lambda\)</span> was itself estimated.<a href="#fnref19">↩</a></p></li>
-<li id="fn20"><p>Box 1 of <a href="https://www.nature.com/articles/s44358-026-00215-4">Yang, Pan, Warton, and Nakagawa (2026)</a> lays out temporal, spatial, and phylogenetic correlation functions side by side.<a href="#fnref20">↩</a></p></li>
-<li id="fn21"><p>In this fit the length-scale is long compared with the 25-degree range of the data, so the curve is one broad excursion from <span class="math inline">\(m\)</span>, and <span class="math inline">\(m\)</span> trades off against <span class="math inline">\(\alpha\)</span>; don't read much into its value.<a href="#fnref21">↩</a></p></li>
-<li id="fn22"><p>A B-spline of degree <span class="math inline">\(p\)</span> with single knots has <span class="math inline">\(p - 1\)</span> continuous derivatives at each knot (de Boor, <em>A Practical Guide to Splines</em>, 1978). Repeating a knot removes one continuous derivative per repeat, which is how <code>bs()</code> handles the boundary (four copies of each end knot).<a href="#fnref22">↩</a></p></li>
-<li id="fn23"><p>Cubics are also the natural degree for a deeper reason. Among all curves with a continuous second derivative that pass through a set of points, the one that minimizes the total squared curvature <span class="math inline">\(\int f&#39;&#39;(x)^2\,dx\)</span> is a natural cubic spline with knots at the points (Holladay's theorem; see Green and Silverman, <em>Nonparametric Regression and Generalized Linear Models</em>, 1994). The same integral is the wiggliness penalty behind smoothing splines, and the <a href="#penalty">P-spline</a> difference penalty approximates it.<a href="#fnref23">↩</a></p></li>
-<li id="fn24"><p>This makes <code>gam()</code> with REML an <em>empirical Bayes</em> method: <span class="math inline">\(\sigma_d\)</span> is estimated from the marginal likelihood rather than given a prior, and the weights then have a Normal posterior given that estimate. That posterior is what <code>vcov(fit_gam)</code> returns and what the bands from <code>plot()</code> and <code>predict(se.fit = TRUE)</code> summarize, so they are credible intervals (see <a href="#derived">uncertainty in derived quantities</a>). Plugging in <span class="math inline">\(\hat\sigma_d\)</span> ignores its uncertainty, which makes the intervals a little narrow; <code>vcov(fit_gam, unconditional = TRUE)</code> adds a correction, and a fully Bayesian fit (see <a href="#smooth-brms">a smooth in brms</a>) gives <span class="math inline">\(\sigma_d\)</span> a prior instead.<a href="#fnref24">↩</a></p></li>
-<li id="fn25"><p>In a <code>gam()</code> fit with REML, <span class="math inline">\(\sigma_d\)</span> and <span class="math inline">\(\sigma_e\)</span> get no priors; they are estimated the way <code>lmer()</code> estimates <span class="math inline">\(\sigma_a\)</span>. <code>mgcv</code> also reparameterizes the basis so the penalized and unpenalized parts are separate, but the levels are the same.<a href="#fnref25">↩</a></p></li>
+<li id="fn1"><p>These DAGs are a different use of the idea than the <a
+href="Week10_ModelComparison.html#dags">causal diagrams</a> of Week 10.
+There an arrow claims that one real-world variable affects another. Here
+an arrow describes the model: each node’s distribution is written
+conditional on its parents, and the joint distribution of everything is
+the product of those conditional pieces. Diagrams like this are also
+called Bayesian networks or plate diagrams.<a href="#fnref1"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn2"><p>One nuance is that if the likelihood is specified
+directly as a multivariate Normal with pre-specified correlations in the
+variance-covariance matrix (e.g., correlation within stands in the
+random intercept framework), and fitted directly using a function like
+<code>gls()</code>, there is no easy way to recover information about
+the specific random slopes or intercepts in the data-layer model.
+Therefore, these models are often NOT called ‘hierarchical’ (instead,
+these models are usually called marginal or correlated-errors models).
+For example, a negative binomial likelihood is simply a convenient
+distribution for overdispersed counts. Even though we COULD specify the
+NB likelihood as a Poisson count with an unobserved, gamma-distributed
+rate (a hierarchical model) we typically don’t call this a hierarchical
+model.<a href="#fnref2" class="footnote-back">↩︎</a></p></li>
+<li id="fn3"><p>Capture-recapture analysis (which I work with a lot!)
+works the same way: we usually integrate the likelihood across all
+possible alive/dead states an animal could have had, resulting in a
+single likelihood function (often a multinomial distribution).<a
+href="#fnref3" class="footnote-back">↩︎</a></p></li>
+<li id="fn4"><p>Marginalizing a Normal model only takes building the
+covariance matrix of a multivariate Normal, which is much more
+straightforward than integrating across the random effects for other
+response distributions.<a href="#fnref4"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn5"><p>The LKJ prior is named for Lewandowski, Kurowicka, and
+Joe (2009, <em>Journal of Multivariate Analysis</em>). Older BUGS and
+JAGS code often used an inverse-Wishart prior on <span
+class="math inline">\(G\)</span> instead, which ties the prior on the
+SDs to the prior on the correlations; splitting them makes each easier
+to choose.<a href="#fnref5" class="footnote-back">↩︎</a></p></li>
+<li id="fn6"><p><code>brms</code> puts the <code>Intercept</code> prior
+on the intercept at the <em>sample mean</em> of each predictor, not at
+zero. Here the mean of <code>precip10</code> is 0.13, so the two are
+close.<a href="#fnref6" class="footnote-back">↩︎</a></p></li>
+<li id="fn7"><p>Without the <code>prior</code> argument,
+<code>brms</code> uses an LKJ(1) prior on the correlations and
+half-Student-<span class="math inline">\(t\)</span> priors on the SDs.
+<code>rstanarm::stan_lmer()</code> fits the same formula from
+precompiled models, so it skips the compile step.<a href="#fnref7"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn8"><p>For a 2 <span class="math inline">\(\times\)</span> 2
+matrix the LKJ(<span class="math inline">\(\eta\)</span>) prior is the
+same as <span class="math inline">\((\rho_{ab} + 1)/2 \sim
+\text{Beta}(\eta, \eta)\)</span> (see <a href="#lkj">priors for a
+covariance matrix</a>), so the program can put the prior on <span
+class="math inline">\(\rho_{ab}\)</span> directly. For bigger matrices
+you need the LKJ distribution itself.<a href="#fnref8"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn9"><p>Raising <code>adapt_delta</code> (e.g.
+<code>adapt_delta = 0.99</code> in <code>$sample()</code>) makes Stan
+take smaller steps and usually clears the rest.<a href="#fnref9"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn10"><p>The penalty is a prior! This makes the fitted spline a
+kind of random effect (see the <a href="#penalty-prior">penalty-as-prior
+bonus</a>).<a href="#fnref10" class="footnote-back">↩︎</a></p></li>
+<li id="fn11"><p>Some growth rates are negative. At the cold end, where
+true growth is near zero, these are measurement error: optical density
+changes little over a week, so noise can make a slow culture look like
+it is shrinking. At the hot end, a negative rate can be real: above the
+critical maximum, cells die and optical density falls. Real thermal
+performance data often include negative rates at one or both extremes,
+so a model for them should allow it.<a href="#fnref11"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn12"><p>Smoothly here means the pieces match in value, slope,
+and curvature at each knot. The <a href="#spline-smoothness">smoothness
+bonus</a> plots these derivatives.<a href="#fnref12"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn13"><p>Knots are the values of <span
+class="math inline">\(x\)</span> where one polynomial piece ends and the
+next begins. Between two neighboring knots, every basis function, and so
+the whole spline, is a single cubic. Knots are chosen before fitting,
+not estimated, and they need not fall on data points. A cubic B-spline
+spans four knot intervals (fewer near the ends, where the boundary knots
+are repeated) and is zero outside them, so each knot is where some basis
+functions start or stop. By default <code>bs()</code> puts the interior
+knots at quantiles of <span class="math inline">\(x\)</span>, so each
+interval holds about the same number of observations, and adds a
+boundary knot at each end of the data. A cubic basis without an
+intercept column has (number of interior knots + 3) functions, which is
+why <code>df = 6</code> gives 3 interior knots. Penalized splines
+usually place many knots and let the penalty decide how much flexibility
+to use.<a href="#fnref13" class="footnote-back">↩︎</a></p></li>
+<li id="fn14"><p>In one dimension, the full thin plate spline puts a
+cubic <span class="math inline">\(|x - x_i|^3\)</span> at every data
+point <span class="math inline">\(x_i\)</span>, plus a constant and a
+straight line, so it is a cubic spline with a knot at every data point.
+Wood (2003, <em>Journal of the Royal Statistical Society B</em> 65:
+95-114) made it practical: take the eigenvectors of the <span
+class="math inline">\(n \times n\)</span> matrix of those cubics at the
+data, keep the <span class="math inline">\(k\)</span> with the largest
+eigenvalues (constrained to leave the straight line unpenalized), and
+use them as the basis. The widget does this for 40 evenly spaced data
+points. The same idea extends to two or more covariates, where knot
+placement is hardest, and the basis doesn’t change if the axes are
+rotated, which suits coordinates like easting and northing.<a
+href="#fnref14" class="footnote-back">↩︎</a></p></li>
+<li id="fn15"><p>(1) With B-splines of degree 1 (tent basis functions)
+and 4 interior knots, where can the function bend? Switch to degree 3
+and compare. Then choose the polynomial basis with highest power 12 and
+randomize a few times: where does the function do most of its moving?
+(2) Switch the weights to a random walk and lower the step SD. What
+happens to the function, and what would you have to assume about the
+weights to get a smooth curve from many knots? (3) Choose the thin plate
+basis with <span class="math inline">\(k = 10\)</span> and switch the
+columns between “as built” and “rotated, smoothest first.” Can one set
+of columns make any curve the other can’t? If a penalty shrinks some
+weights toward zero, which rotated columns should it shrink hardest?<a
+href="#fnref15" class="footnote-back">↩︎</a></p></li>
+<li id="fn16"><p>The integral of <span
+class="math inline">\(f&#39;&#39;(x)^2\)</span> is the other common
+choice.<a href="#fnref16" class="footnote-back">↩︎</a></p></li>
+<li id="fn17"><p>Eilers and Marx (1996, <em>Statistical Science</em> 11:
+89-121) introduced the name. Other penalized splines differ in the basis
+or the penalty (for example, the integral of <span
+class="math inline">\(f&#39;&#39;(x)^2\)</span>), but they work the same
+way.<a href="#fnref17" class="footnote-back">↩︎</a></p></li>
+<li id="fn18"><p><code>gam()</code>’s default basis is the <a
+href="#basis">thin plate regression spline</a> from the basis widget;
+<code>s(temp, bs = "ps")</code> asks for the P-spline from the penalty
+widget instead. With REML both give nearly the same curve here.<a
+href="#fnref18" class="footnote-back">↩︎</a></p></li>
+<li id="fn19"><p>AIC for a GAM uses the edf as its parameter count; it’s
+a reasonable guide, not an exact one, since <span
+class="math inline">\(\lambda\)</span> was itself estimated.<a
+href="#fnref19" class="footnote-back">↩︎</a></p></li>
+<li id="fn20"><p>Box 1 of <a
+href="https://www.nature.com/articles/s44358-026-00215-4">Yang, Pan,
+Warton, and Nakagawa (2026)</a> lays out temporal, spatial, and
+phylogenetic correlation functions side by side.<a href="#fnref20"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn21"><p>In this fit the length-scale is long compared with the
+25-degree range of the data, so the curve is one broad excursion from
+<span class="math inline">\(m\)</span>, and <span
+class="math inline">\(m\)</span> trades off against <span
+class="math inline">\(\alpha\)</span>; don’t read much into its value.<a
+href="#fnref21" class="footnote-back">↩︎</a></p></li>
+<li id="fn22"><p>A B-spline of degree <span
+class="math inline">\(p\)</span> with single knots has <span
+class="math inline">\(p - 1\)</span> continuous derivatives at each knot
+(de Boor, <em>A Practical Guide to Splines</em>, 1978). Repeating a knot
+removes one continuous derivative per repeat, which is how
+<code>bs()</code> handles the boundary (four copies of each end knot).<a
+href="#fnref22" class="footnote-back">↩︎</a></p></li>
+<li id="fn23"><p>Cubics are also the natural degree for a deeper reason.
+Among all curves with a continuous second derivative that pass through a
+set of points, the one that minimizes the total squared curvature <span
+class="math inline">\(\int f&#39;&#39;(x)^2\,dx\)</span> is a natural
+cubic spline with knots at the points (Holladay’s theorem; see Green and
+Silverman, <em>Nonparametric Regression and Generalized Linear
+Models</em>, 1994). The same integral is the wiggliness penalty behind
+smoothing splines, and the <a href="#penalty">P-spline</a> difference
+penalty approximates it.<a href="#fnref23"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn24"><p>This makes <code>gam()</code> with REML an
+<em>empirical Bayes</em> method: <span
+class="math inline">\(\sigma_d\)</span> is estimated from the marginal
+likelihood rather than given a prior, and the weights then have a Normal
+posterior given that estimate. That posterior is what
+<code>vcov(fit_gam)</code> returns and what the bands from
+<code>plot()</code> and <code>predict(se.fit = TRUE)</code> summarize,
+so they are credible intervals (see <a href="#derived">uncertainty in
+derived quantities</a>). Plugging in <span
+class="math inline">\(\hat\sigma_d\)</span> ignores its uncertainty,
+which makes the intervals a little narrow;
+<code>vcov(fit_gam, unconditional = TRUE)</code> adds a correction, and
+a fully Bayesian fit (see <a href="#smooth-brms">a smooth in brms</a>)
+gives <span class="math inline">\(\sigma_d\)</span> a prior instead.<a
+href="#fnref24" class="footnote-back">↩︎</a></p></li>
+<li id="fn25"><p>In a <code>gam()</code> fit with REML, <span
+class="math inline">\(\sigma_d\)</span> and <span
+class="math inline">\(\sigma_e\)</span> get no priors; they are
+estimated the way <code>lmer()</code> estimates <span
+class="math inline">\(\sigma_a\)</span>. <code>mgcv</code> also
+reparameterizes the basis so the penalized and unpenalized parts are
+separate, but the levels are the same.<a href="#fnref25"
+class="footnote-back">↩︎</a></p></li>
 </ol>
 </div>
 

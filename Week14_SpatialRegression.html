@@ -14,6 +14,7 @@
 
 <title>Week 14: Spatial Regression</title>
 
+<script src="site_libs/header-attrs-2.29/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/flatly.min.css" rel="stylesheet" />
@@ -621,29 +622,68 @@ div.tocify {
 
 <h1 class="title toc-ignore">Week 14: Spatial Regression</h1>
 <h4 class="author">NRES 746</h4>
-<h4 class="date">Nov. 23-24, 2026</h4>
+<h4 class="date">Nov. 23-24, 2026</h4>
 
 </div>
 
 
 <p><a href="#ai-use">How this page was made</a></p>
-<p>R code from this page is also in the <a href="lecture_notes/CODE_Week14_SpatialRegression.R">companion script</a>. Packages: <code>mvtnorm</code>, <code>gstat</code> (with <code>sp</code>), <code>glmmTMB</code>, <code>sdmTMB</code>, <code>INLA</code>, <code>inlabru</code>, <code>sf</code>, <code>fmesher</code>, <code>mgcv</code>, <code>DHARMa</code>.<a href="#fn1" class="footnoteRef" id="fnref1"><sup>1</sup></a> Reading: Bolker section 10.3 (correlations in time-series and spatial data). The data are in <a href="data/CheatgrassSurvey.csv">CheatgrassSurvey.csv</a> (the plots) and <a href="data/CheatgrassGrid.csv">CheatgrassGrid.csv</a> (a grid for prediction).</p>
+<p>R code from this page is also in the <a
+href="lecture_notes/CODE_Week14_SpatialRegression.R">companion
+script</a>. Packages: <code>mvtnorm</code>, <code>gstat</code> (with
+<code>sp</code>), <code>glmmTMB</code>, <code>sdmTMB</code>,
+<code>INLA</code>, <code>inlabru</code>, <code>sf</code>,
+<code>fmesher</code>, <code>mgcv</code>, <code>DHARMa</code>.<a
+href="#fn1" class="footnote-ref" id="fnref1"><sup>1</sup></a> Reading:
+Bolker section 10.3 (correlations in time-series and spatial data). The
+data are in <a href="data/CheatgrassSurvey.csv">CheatgrassSurvey.csv</a>
+(the plots) and <a href="data/CheatgrassGrid.csv">CheatgrassGrid.csv</a>
+(a grid for prediction).</p>
 <div id="spatial" class="section level1">
 <h1>Spatial regression</h1>
-<p>Waldo Tobler's &quot;first law of geography&quot; reads: <strong>&quot;Everything is related to everything else, but near things are more related than distant things.&quot;</strong><a href="#fn2" class="footnoteRef" id="fnref2"><sup>2</sup></a></p>
-<p>In a regression model, we can translate Tobler's law to mean that observations close together in space tend to be alike in ways even our covariates can't fully explain. This means that the <strong>residuals</strong> are likely to be spatially correlated! A model that ignores spatially correlated residuals is often overconfident (confidence bounds too narrow) because assuming independent errors implicitly assumes more information (larger sample size) than you actually have.</p>
-<p>One way to measure that correlation is with a variogram (or semivariogram). One way to model it is as a kind of random effect, a <strong>spatial random field</strong>: a Gaussian process (GP) over the 2D spatial domain (the map coordinates), with a kernel function that says how the correlation falls off with distance.<a href="#fn3" class="footnoteRef" id="fnref3"><sup>3</sup></a></p>
-<p>Here, we fit the same model three ways: by hand, and with <code>glmmTMB</code> and <code>sdmTMB</code> (a Bayesian fit with <code>R-INLA</code> is a bonus). Finally, we'll walk through the GAM alternative (a smooth across the lat/long or projected coordinates), and some advice on choosing among the available methods.</p>
+<p>Waldo Tobler’s “first law of geography” reads: <strong>“Everything is
+related to everything else, but near things are more related than
+distant things.”</strong><a href="#fn2" class="footnote-ref"
+id="fnref2"><sup>2</sup></a></p>
+<p>In a regression model, we can translate Tobler’s law to mean that
+observations close together in space tend to be alike in ways even our
+covariates can’t fully explain. This means that the
+<strong>residuals</strong> are likely to be spatially correlated! A
+model that ignores spatially correlated residuals is often overconfident
+(confidence bounds too narrow) because assuming independent errors
+implicitly assumes more information (larger sample size) than you
+actually have.</p>
+<p>One way to measure that correlation is with a variogram (or
+semivariogram). One way to model it is as a kind of random effect, a
+<strong>spatial random field</strong>: a Gaussian process (GP) over the
+2D spatial domain (the map coordinates), with a kernel function that
+says how the correlation falls off with distance.<a href="#fn3"
+class="footnote-ref" id="fnref3"><sup>3</sup></a></p>
+<p>Here, we fit the same model three ways: by hand, and with
+<code>glmmTMB</code> and <code>sdmTMB</code> (a Bayesian fit with
+<code>R-INLA</code> is a bonus). Finally, we’ll walk through the GAM
+alternative (a smooth across the lat/long or projected coordinates), and
+some advice on choosing among the available methods.</p>
 <div id="problem" class="section level2">
 <h2>1. Nearby plots are alike</h2>
-<p>Cheatgrass (<em>Bromus tectorum</em>) is an annual grass that has taken over sagebrush across large parts of the Great Basin, and it promotes a rapid fire cycle that tends to favor ... well, more cheatgrass.</p>
-<p>A Bureau of Land Management (BLM) district office surveys 200 plots across a 40 by 30 km area of public rangeland and measures peak-season cheatgrass biomass in each (grams per square meter). Three fires have burned in the area since 2000. The district has two questions:</p>
+<p>Cheatgrass (<em>Bromus tectorum</em>) is an annual grass that has
+taken over sagebrush across large parts of the Great Basin, and it
+promotes a rapid fire cycle that tends to favor … well, more
+cheatgrass.</p>
+<p>A Bureau of Land Management (BLM) district office surveys 200 plots
+across a 40 by 30 km area of public rangeland and measures peak-season
+cheatgrass biomass in each (grams per square meter). Three fires have
+burned in the area since 2000. The district has two questions:</p>
 <ol style="list-style-type: decimal">
-<li><strong>How much does a past fire raise cheatgrass biomass?</strong></li>
-<li><strong>Where, including places nobody sampled, is biomass high enough to need treatment?</strong></li>
+<li><strong>How much does a past fire raise cheatgrass
+biomass?</strong></li>
+<li><strong>Where, including places nobody sampled, is biomass high
+enough to need treatment?</strong></li>
 </ol>
-<p>The first question is about a regression coefficient, while the second is about spatial projection (a predictive map!).</p>
-<p>This page addresses the first question, and then the <a href="#demo">worked analysis</a> tries to answer both questions!</p>
+<p>The first question is about a regression coefficient, while the
+second is about spatial projection (a predictive map!).</p>
+<p>This page addresses the first question, and then the <a
+href="#demo">worked analysis</a> tries to answer both questions!</p>
 <pre class="r"><code>cg &lt;- read.csv(&quot;data/CheatgrassSurvey.csv&quot;)
 grid &lt;- read.csv(&quot;data/CheatgrassGrid.csv&quot;)
 cg$elev_km &lt;- (cg$elev_m - 1800) / 1000         # km above 1800 m
@@ -656,23 +696,50 @@ head(cg)</code></pre>
 ## 4 P004 15.51 15.31   1789      0        3.56         2  -0.011
 ## 5 P005 25.72 22.58   1973      0        1.82         2   0.173
 ## 6 P006  3.69  9.22   1688      0        2.04         3  -0.112</code></pre>
-<p>The response variable is log cheatgrass biomass. Biomass is positive and right-skewed, and fire likely multiplies it rather than adding a fixed amount; on the log scale effects add and the noise is closer to Normal.<a href="#fn4" class="footnoteRef" id="fnref4"><sup>4</sup></a> As for predictors, we have (1) coordinates in kilometers (easting and northing), (2) elevation, and (3) whether the plot is inside or outside the perimeter of a recent fire. A roadless block in the south has no plots. These data are simulated, so the true parameter values are known.<a href="#fn5" class="footnoteRef" id="fnref5"><sup>5</sup></a></p>
+<p>The response variable is log cheatgrass biomass. Biomass is positive
+and right-skewed, and fire likely multiplies it rather than adding a
+fixed amount; on the log scale effects add and the noise is closer to
+Normal.<a href="#fn4" class="footnote-ref" id="fnref4"><sup>4</sup></a>
+As for predictors, we have (1) coordinates in kilometers (easting and
+northing), (2) elevation, and (3) whether the plot is inside or outside
+the perimeter of a recent fire. A roadless block in the south has no
+plots. These data are simulated, so the true parameter values are
+known.<a href="#fn5" class="footnote-ref"
+id="fnref5"><sup>5</sup></a></p>
 <p><img src="Week14_SpatialRegression_files/figure-html/data-map-1.png" width="720" style="display: block; margin: auto;" /></p>
-<p>Let's start with an ordinary linear regression of log biomass on fire and elevation:</p>
+<p>Let’s start with an ordinary linear regression of log biomass on fire
+and elevation:</p>
 <pre class="r"><code>fit_lm &lt;- lm(log_biomass ~ burned + elev_km, data = cg)
 round(summary(fit_lm)$coefficients, 3)</code></pre>
 <pre><code>##             Estimate Std. Error t value Pr(&gt;|t|)
 ## (Intercept)    3.003      0.067  44.767        0
 ## burned         0.981      0.106   9.295        0
 ## elev_km       -1.514      0.189  -7.990        0</code></pre>
-<p>The regression says burned plots have 0.98 more log biomass (SE 0.11), which is 2.7 times the biomass of unburned plots at the same elevation. Before believing the standard error, map the residuals:</p>
+<p>The regression says burned plots have 0.98 more log biomass (SE
+0.11), which is 2.7 times the biomass of unburned plots at the same
+elevation. Before believing the standard error, map the residuals:</p>
 <p><img src="Week14_SpatialRegression_files/figure-html/lm-resid-map-1.png" width="672" style="display: block; margin: auto;" /></p>
 <blockquote>
-<p><strong>Question:</strong> <code>lm()</code> assumes the residuals are independent draws from one Normal distribution. What on this map says otherwise? If an important covariate were missing from the model, what would its map look like?</p>
+<p><strong>Question:</strong> <code>lm()</code> assumes the residuals
+are independent draws from one Normal distribution. What on this map
+says otherwise? If an important covariate were missing from the model,
+what would its map look like?</p>
 </blockquote>
-<p>Positive residuals sit next to positive ones, and negative next to negative: Tobler's law still holds after fire and elevation are in the model. Some spatially correlated variable we didn't measure (soil texture, grazing history, where seed arrived first) seems to be influencing our response. The 77 burned plots sit in three fires, so they share it too: they are not 77 independent looks at what fire does. This is conceptually the same idea as the &quot;two-cores-from-one-tree&quot; problem from <a href="Week11_LinearModelsAndVariance.html#random-intercept">Week 11's random intercept example</a>, without the tidy groups.</p>
-<p>Because the data are simulated, we can see how this can affect our interpretation.</p>
-<p>The code below draws 2000 new surveys from the true model (same plots, same fires, a new landscape of unmeasured variation each time) and refits the regression to each.</p>
+<p>Positive residuals sit next to positive ones, and negative next to
+negative: Tobler’s law still holds after fire and elevation are in the
+model. Some spatially correlated variable we didn’t measure (soil
+texture, grazing history, where seed arrived first) seems to be
+influencing our response. The 77 burned plots sit in three fires, so
+they share it too: they are not 77 independent looks at what fire does.
+This is conceptually the same idea as the “two-cores-from-one-tree”
+problem from <a
+href="Week11_LinearModelsAndVariance.html#random-intercept">Week 11’s
+random intercept example</a>, without the tidy groups.</p>
+<p>Because the data are simulated, we can see how this can affect our
+interpretation.</p>
+<p>The code below draws 2000 new surveys from the true model (same
+plots, same fires, a new landscape of unmeasured variation each time)
+and refits the regression to each.</p>
 <pre class="r"><code>library(mvtnorm)
 X &lt;- model.matrix(~ burned + elev_km, data = cg)
 D &lt;- as.matrix(dist(cg[, c(&quot;x_km&quot;, &quot;y_km&quot;)]))            # distances between plots (km)</code></pre>
@@ -684,14 +751,31 @@ c(sd_of_estimates = sd(sims[, 1]), mean_reported_se = mean(sims[, 2]),
   coverage_95 = mean(abs(sims[, 1] - 0.5) &lt; qt(0.975, 197) * sims[, 2]))</code></pre>
 <pre><code>##  sd_of_estimates mean_reported_se      coverage_95 
 ##        0.2337483        0.0993000        0.5895000</code></pre>
-<p>The fire estimates vary from survey to survey with an SD of 0.23, but <code>lm()</code> reports a standard error near 0.10, so its 95% intervals contain the true effect only 59% of the time.<a href="#fn6" class="footnoteRef" id="fnref6"><sup>6</sup></a> The survey in hand happens to be one where the estimate landed well above the truth of 0.5.</p>
+<p>The fire estimates vary from survey to survey with an SD of 0.23, but
+<code>lm()</code> reports a standard error near 0.10, so its 95%
+intervals contain the true effect only 59% of the time.<a href="#fn6"
+class="footnote-ref" id="fnref6"><sup>6</sup></a> The survey in hand
+happens to be one where the estimate landed well above the truth of
+0.5.</p>
 </div>
 <div id="variogram" class="section level2">
 <h2>2. The variogram</h2>
 <p>What is the scale of spatial correlation in this system?</p>
-<p>Take every pair of plots, and compare the difference in their residuals with the distance between them. The <strong>semivariance</strong><a href="#fn7" class="footnoteRef" id="fnref7"><sup>7</sup></a> at distance <span class="math inline">\(d\)</span> is half the average squared difference between residuals of plots about <span class="math inline">\(d\)</span> apart:</p>
-<p><span class="math display">\[\hat\gamma(d) = \frac{1}{2\,N(d)} \sum_{\text{pairs } i,j \text{ about } d \text{ apart}} (e_i - e_j)^2\]</span></p>
-<p>If nearby plots are alike, <span class="math inline">\(\hat\gamma\)</span> is small at short distances and rises as the plots get farther apart. A plot of <span class="math inline">\(\hat\gamma\)</span> against distance is a <strong>variogram</strong>.</p>
+<p>Take every pair of plots, and compare the difference in their
+residuals with the distance between them. The
+<strong>semivariance</strong><a href="#fn7" class="footnote-ref"
+id="fnref7"><sup>7</sup></a> at distance <span
+class="math inline">\(d\)</span> is half the average squared difference
+between residuals of plots about <span class="math inline">\(d\)</span>
+apart:</p>
+<p><span class="math display">\[\hat\gamma(d) = \frac{1}{2\,N(d)}
+\sum_{\text{pairs } i,j \text{ about } d \text{ apart}} (e_i -
+e_j)^2\]</span></p>
+<p>If nearby plots are alike, <span
+class="math inline">\(\hat\gamma\)</span> is small at short distances
+and rises as the plots get farther apart. A plot of <span
+class="math inline">\(\hat\gamma\)</span> against distance is a
+<strong>variogram</strong>.</p>
 <pre class="r"><code>library(gstat)
 library(sp)
 cg_sp &lt;- cg
@@ -712,14 +796,34 @@ vg_lm[, c(&quot;np&quot;, &quot;dist&quot;, &quot;gamma&quot;)]</code></pre>
 <p><img src="Week14_SpatialRegression_files/figure-html/variogram-plot-1.png" width="576" style="display: block; margin: auto;" /></p>
 <p>Three features of a variogram have names:</p>
 <ul>
-<li>the <strong>nugget</strong>, where the curve meets the vertical axis: the variance between plots that are practically on top of each other (measurement error and very fine-scale variation);</li>
-<li>the <strong>sill</strong>, where it levels off: the total variance, reached by plots too far apart to share anything;</li>
-<li>the <strong>range</strong>, the distance at which it gets there.</li>
+<li>the <strong>nugget</strong>, where the curve meets the vertical
+axis: the variance between plots that are practically on top of each
+other (measurement error and very fine-scale variation);</li>
+<li>the <strong>sill</strong>, where it levels off: the total variance,
+reached by plots too far apart to share anything;</li>
+<li>the <strong>range</strong>, the distance at which it gets
+there.</li>
 </ul>
-<p>Here plots 1 km apart differ much less (semivariance 0.20) than plots 10 km apart (0.50), and the curve flattens somewhere around 8 to 12 km.<a href="#fn8" class="footnoteRef" id="fnref8"><sup>8</sup></a></p>
-<p>The covariance function measures how similar two residuals are at distance <span class="math inline">\(d\)</span>; the variogram measures how different they are. To connect the two, split each residual into two pieces. One varies smoothly across the landscape: it has variance <span class="math inline">\(\sigma_s^2\)</span>, and its values at two plots <span class="math inline">\(d\)</span> apart have correlation <span class="math inline">\(\rho(d)\)</span>. The other is plot-level noise, independent from plot to plot, with variance <span class="math inline">\(\sigma_e^2\)</span>. Then</p>
-<p><span class="math display">\[\gamma(d) = \sigma_e^2 + \sigma_s^2\,\bigl(1 - \rho(d)\bigr)\]</span></p>
-<p>so the nugget is <span class="math inline">\(\sigma_e^2\)</span>, the sill is <span class="math inline">\(\sigma_s^2 + \sigma_e^2\)</span>, and the shape of the rise is the correlation function turned upside down. The widget simulates a landscape from this model, samples 150 plots, and draws both the model's variogram and the one computed from the plots.</p>
+<p>Here plots 1 km apart differ much less (semivariance 0.20) than plots
+10 km apart (0.50), and the curve flattens somewhere around 8 to 12
+km.<a href="#fn8" class="footnote-ref" id="fnref8"><sup>8</sup></a></p>
+<p>The covariance function measures how similar two residuals are at
+distance <span class="math inline">\(d\)</span>; the variogram measures
+how different they are. To connect the two, split each residual into two
+pieces. One varies smoothly across the landscape: it has variance <span
+class="math inline">\(\sigma_s^2\)</span>, and its values at two plots
+<span class="math inline">\(d\)</span> apart have correlation <span
+class="math inline">\(\rho(d)\)</span>. The other is plot-level noise,
+independent from plot to plot, with variance <span
+class="math inline">\(\sigma_e^2\)</span>. Then</p>
+<p><span class="math display">\[\gamma(d) = \sigma_e^2 +
+\sigma_s^2\,\bigl(1 - \rho(d)\bigr)\]</span></p>
+<p>so the nugget is <span class="math inline">\(\sigma_e^2\)</span>, the
+sill is <span class="math inline">\(\sigma_s^2 + \sigma_e^2\)</span>,
+and the shape of the rise is the correlation function turned upside
+down. The widget simulates a landscape from this model, samples 150
+plots, and draws both the model’s variogram and the one computed from
+the plots.</p>
 <div class="w746vg" id="vg">
 <style>
 .w746vg{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:780px}
@@ -869,29 +973,75 @@ draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Set the nugget SD to 0 and then raise it to 0.8. What changes on the map, and what changes in the variogram? Then set it back to 0.3 and move the length-scale from 1 to 10 km. At which setting would 150 plots give you the most independent information about the landscape's mean?</p>
+<p><strong>Question:</strong> Set the nugget SD to 0 and then raise it
+to 0.8. What changes on the map, and what changes in the variogram? Then
+set it back to 0.3 and move the length-scale from 1 to 10 km. At which
+setting would 150 plots give you the most independent information about
+the landscape’s mean?</p>
 </blockquote>
 </div>
 <div id="gp-space" class="section level2">
 <h2>3. A Gaussian process over the map</h2>
-<p>Let's model that variogram! This really just adds one term to the regression:</p>
-<p><span class="math display">\[y_i = \mathbf{x}_i^T\boldsymbol\beta + s_i + \varepsilon_i, \qquad
+<p>Let’s model that variogram! This really just adds one term to the
+regression:</p>
+<p><span class="math display">\[y_i = \mathbf{x}_i^T\boldsymbol\beta +
+s_i + \varepsilon_i, \qquad
 \mathbf{s} \sim \text{MVN}(\mathbf{0},\ \sigma_s^2 R), \qquad
 \varepsilon_i \sim \text{Normal}(0, \sigma_e^2)\]</span></p>
-<p>where <span class="math inline">\(s_i\)</span> is the value at plot <span class="math inline">\(i\)</span> of a <strong>spatial random field</strong>: a surface of unmeasured variation, with one value at every point on the map.<a href="#fn9" class="footnoteRef" id="fnref9"><sup>9</sup></a> The correlation between its values at two plots depends on the distance <span class="math inline">\(d_{ij}\)</span> between them. The simplest choice is the exponential correlation function,</p>
+<p>where <span class="math inline">\(s_i\)</span> is the value at plot
+<span class="math inline">\(i\)</span> of a <strong>spatial random
+field</strong>: a surface of unmeasured variation, with one value at
+every point on the map.<a href="#fn9" class="footnote-ref"
+id="fnref9"><sup>9</sup></a> The correlation between its values at two
+plots depends on the distance <span
+class="math inline">\(d_{ij}\)</span> between them. The simplest choice
+is the exponential correlation function,</p>
 <p><span class="math display">\[R_{ij} = \exp(-d_{ij}/\ell)\]</span></p>
-<p>with <strong>length-scale</strong> <span class="math inline">\(\ell\)</span> in km. Adding the pieces, all 200 observations are one draw from a multivariate Normal:</p>
-<p><span class="math display">\[\mathbf{y} \sim \text{MVN}(X\boldsymbol\beta,\ V), \qquad
+<p>with <strong>length-scale</strong> <span
+class="math inline">\(\ell\)</span> in km. Adding the pieces, all 200
+observations are one draw from a multivariate Normal:</p>
+<p><span class="math display">\[\mathbf{y} \sim
+\text{MVN}(X\boldsymbol\beta,\ V), \qquad
 V = \sigma_s^2 R + \sigma_e^2 I\]</span></p>
-<p>This should look familiar. At its core is the <a href="Week12_MixedModels.html#mixed-models-r">structured covariance matrix</a> that has allowed us to model non-independence of observations over these last few weeks! Recall:</p>
+<p>This should look familiar. At its core is the <a
+href="Week12_MixedModels.html#mixed-models-r">structured covariance
+matrix</a> that has allowed us to model non-independence of observations
+over these last few weeks! Recall:</p>
 <ul>
-<li>a <a href="Week11_LinearModelsAndVariance.html#random-intercept">random intercept</a> puts <span class="math inline">\(\sigma_a^2\)</span> wherever two observations share a group;</li>
-<li><a href="Week12_MixedModels.html#ar1">AR(1)</a> puts <span class="math inline">\(\phi^{|s-t|}\)</span> wherever two observations are <span class="math inline">\(|s-t|\)</span> years apart, which is the exponential function above with time in place of distance (<span class="math inline">\(\phi = e^{-1/\ell}\)</span>);</li>
-<li>the <a href="Week13_HierarchicalModelsAndGAMs.html#gp">Gaussian process</a> for the Bd growth curve used the gap in temperature between two cultures. The spatial field <span class="math inline">\(\mathbf{s}\)</span> is a Gaussian process too, with a kernel that takes the distance (e.g., in km) between two observations.<a href="#fn10" class="footnoteRef" id="fnref10"><sup>10</sup></a></li>
+<li>a <a
+href="Week11_LinearModelsAndVariance.html#random-intercept">random
+intercept</a> puts <span class="math inline">\(\sigma_a^2\)</span>
+wherever two observations share a group;</li>
+<li><a href="Week12_MixedModels.html#ar1">AR(1)</a> puts <span
+class="math inline">\(\phi^{|s-t|}\)</span> wherever two observations
+are <span class="math inline">\(|s-t|\)</span> years apart, which is the
+exponential function above with time in place of distance (<span
+class="math inline">\(\phi = e^{-1/\ell}\)</span>);</li>
+<li>the <a href="Week13_HierarchicalModelsAndGAMs.html#gp">Gaussian
+process</a> for the Bd growth curve used the gap in temperature between
+two cultures. The spatial field <span
+class="math inline">\(\mathbf{s}\)</span> is a Gaussian process too,
+with a kernel that takes the distance (e.g., in km) between two
+observations.<a href="#fn10" class="footnote-ref"
+id="fnref10"><sup>10</sup></a></li>
 </ul>
-<p>It is also a <a href="Week13_HierarchicalModelsAndGAMs.html#what-hierarchical">hierarchical model</a>: the data are conditionally independent given the field, plus a model for the field, with hyperparameters (length scale, amplitude) also fitted using the data.</p>
-<p>Just like with mixed models, when we write the likelihood as one single MVN with <span class="math inline">\(V\)</span> it is called the <em>marginal</em> form, because it integrates the field itself out of the likelihood: the field enters only through the variances and covariances in <span class="math inline">\(V\)</span>.</p>
-<p>So the likelihood becomes one <code>dmvnorm()</code> call that we can fit using <code>optim()</code>. The parameters are just the three regression coefficients and the <span class="math inline">\(\sigma_s\)</span>, <span class="math inline">\(\ell\)</span>, and <span class="math inline">\(\sigma_e\)</span> terms (usually log transformed so <code>optim()</code> doesn't try to explore negative variances!).</p>
+<p>It is also a <a
+href="Week13_HierarchicalModelsAndGAMs.html#what-hierarchical">hierarchical
+model</a>: the data are conditionally independent given the field, plus
+a model for the field, with hyperparameters (length scale, amplitude)
+also fitted using the data.</p>
+<p>Just like with mixed models, when we write the likelihood as one
+single MVN with <span class="math inline">\(V\)</span> it is called the
+<em>marginal</em> form, because it integrates the field itself out of
+the likelihood: the field enters only through the variances and
+covariances in <span class="math inline">\(V\)</span>.</p>
+<p>So the likelihood becomes one <code>dmvnorm()</code> call that we can
+fit using <code>optim()</code>. The parameters are just the three
+regression coefficients and the <span
+class="math inline">\(\sigma_s\)</span>, <span
+class="math inline">\(\ell\)</span>, and <span
+class="math inline">\(\sigma_e\)</span> terms (usually log transformed
+so <code>optim()</code> doesn’t try to explore negative variances!).</p>
 <pre class="r"><code>y &lt;- cg$log_biomass
 nll_spatial &lt;- function(par) {
   beta &lt;- par[1:3]
@@ -918,38 +1068,115 @@ round(est_hand, 3)</code></pre>
 ##      -218.1390      -169.7104</code></pre>
 <p>Three things changed.</p>
 <ul>
-<li><strong>The fire effect size is reduced</strong>, from 0.98 to 0.50 (truth 0.5). The regression compared burned plots with every unburned plot on the map. The spatial model leans more heavily on comparisons between burned plots and <em>nearby</em> unburned ones, which share the same unmeasured conditions.</li>
-<li><strong>The fire effect is more uncertain.</strong> Its standard error grew from 0.11 to 0.14, because plots inside one fire are no longer counted as independent (we now have a lower effective sample size).</li>
-<li><strong>The elevation SE tripled</strong>, from 0.19 to 0.59. Elevation changes slowly across the map, and so does the field, and the data can't fully tell them apart. This is what's known in the biz as <strong>spatial confounding</strong>.</li>
+<li><strong>The fire effect size is reduced</strong>, from 0.98 to 0.50
+(truth 0.5). The regression compared burned plots with every unburned
+plot on the map. The spatial model leans more heavily on comparisons
+between burned plots and <em>nearby</em> unburned ones, which share the
+same unmeasured conditions.</li>
+<li><strong>The fire effect is more uncertain.</strong> Its standard
+error grew from 0.11 to 0.14, because plots inside one fire are no
+longer counted as independent (we now have a lower effective sample
+size).</li>
+<li><strong>The elevation SE tripled</strong>, from 0.19 to 0.59.
+Elevation changes slowly across the map, and so does the field, and the
+data can’t fully tell them apart. This is what’s known in the biz as
+<strong>spatial confounding</strong>.</li>
 </ul>
-<p>The spatial model has two more parameters and improves the log-likelihood by 48.4 (AIC 351.4 against 444.3). The estimated length-scale is <span class="math inline">\(\hat\ell =\)</span> 4.1 km: two plots that far apart have a field correlation of <span class="math inline">\(e^{-1} = 0.37\)</span>, and at <span class="math inline">\(2\hat\ell =\)</span> 8.2 km it is down to <span class="math inline">\(e^{-2} \approx 0.13\)</span>. Packages report that second distance, where correlation has fallen to about 0.13, as the <strong>range</strong>.</p>
+<p>The spatial model has two more parameters and improves the
+log-likelihood by 48.4 (AIC 351.4 against 444.3). The estimated
+length-scale is <span class="math inline">\(\hat\ell =\)</span> 4.1 km:
+two plots that far apart have a field correlation of <span
+class="math inline">\(e^{-1} = 0.37\)</span>, and at <span
+class="math inline">\(2\hat\ell =\)</span> 8.2 km it is down to <span
+class="math inline">\(e^{-2} \approx 0.13\)</span>. Packages report that
+second distance, where correlation has fallen to about 0.13, as the
+<strong>range</strong>.</p>
 <p><img src="Week14_SpatialRegression_files/figure-html/variogram-fit-plot-1.png" width="576" style="display: block; margin: auto;" /></p>
-<p>The above variogram was computed from <code>lm()</code> residuals, and the fitted curve comes from maximizing the likelihood.<a href="#fn11" class="footnoteRef" id="fnref11"><sup>11</sup></a></p>
-<p>The exponential is one member of the <strong>Matérn</strong> family, a flexible family of correlation functions that is the usual choice in spatial statistics. The mesh-based packages below use a Matérn field; the <a href="#bonus-matern">bonus section</a> has more details.</p>
+<p>The above variogram was computed from <code>lm()</code> residuals,
+and the fitted curve comes from maximizing the likelihood.<a
+href="#fn11" class="footnote-ref" id="fnref11"><sup>11</sup></a></p>
+<p>The exponential is one member of the <strong>Matérn</strong> family,
+a flexible family of correlation functions that is the usual choice in
+spatial statistics. The mesh-based packages below use a Matérn field;
+the <a href="#bonus-matern">bonus section</a> has more details.</p>
 </div>
 <div id="mesh" class="section level2">
 <h2>4. A mesh makes it fast</h2>
-<p>Every likelihood evaluation above factors a 200 by 200 matrix, which takes a few milliseconds.<a href="#fn12" class="footnoteRef" id="fnref12"><sup>12</sup></a> The work grows with the cube of the number of plots (<a href="Week12_MixedModels.html#harder">why correlated-data models are hard</a>): on the computer that built this page one factorization took 0.06 seconds for 1000 plots, 0.44 for 2000, and 3.6 for 4000. At that rate 20,000 plots (a modest camera-trap or eBird data set) would take about 8 minutes per evaluation, and <code>optim()</code> needs hundreds. A full GP is the most conceptually satisfying approach, and in some sense the best, but past a few thousand points it is often infeasible.</p>
-<p>The fix used by <code>sdmTMB</code> and <code>R-INLA</code> goes back to the key idea from last week's lecture on splines and GAMs: <a href="Week13_HierarchicalModelsAndGAMs.html#basis">build the function from basis functions</a>. Cover the study area with a <strong>mesh</strong> of triangles. Give the field one unknown value at each vertex, and let its value anywhere else be a weighted average of the three vertices of the triangle it falls in:</p>
-<p><span class="math display">\[s(\text{location}) = \sum_{k=1}^{K} w_k\,\psi_k(\text{location})\]</span></p>
-<p>Each basis function <span class="math inline">\(\psi_k\)</span> is a little tent: 1 at vertex <span class="math inline">\(k\)</span>, falling to 0 at the neighboring vertices. These are the two-dimensional version of the degree-1 B-splines (&quot;tent basis&quot;) in last week's spline widget, and the vertices are analogous to knots.</p>
+<p>Every likelihood evaluation above factors a 200 by 200 matrix, which
+takes a few milliseconds.<a href="#fn12" class="footnote-ref"
+id="fnref12"><sup>12</sup></a> The work grows with the cube of the
+number of plots (<a href="Week12_MixedModels.html#harder">why
+correlated-data models are hard</a>): on the computer that built this
+page one factorization took 0.06 seconds for 1000 plots, 0.44 for 2000,
+and 3.6 for 4000. At that rate 20,000 plots (a modest camera-trap or
+eBird data set) would take about 8 minutes per evaluation, and
+<code>optim()</code> needs hundreds. A full GP is the most conceptually
+satisfying approach, and in some sense the best, but past a few thousand
+points it is often infeasible.</p>
+<p>The fix used by <code>sdmTMB</code> and <code>R-INLA</code> goes back
+to the key idea from last week’s lecture on splines and GAMs: <a
+href="Week13_HierarchicalModelsAndGAMs.html#basis">build the function
+from basis functions</a>. Cover the study area with a
+<strong>mesh</strong> of triangles. Give the field one unknown value at
+each vertex, and let its value anywhere else be a weighted average of
+the three vertices of the triangle it falls in:</p>
+<p><span class="math display">\[s(\text{location}) = \sum_{k=1}^{K}
+w_k\,\psi_k(\text{location})\]</span></p>
+<p>Each basis function <span class="math inline">\(\psi_k\)</span> is a
+little tent: 1 at vertex <span class="math inline">\(k\)</span>, falling
+to 0 at the neighboring vertices. These are the two-dimensional version
+of the degree-1 B-splines (“tent basis”) in last week’s spline widget,
+and the vertices are analogous to knots.</p>
 <pre class="r"><code>library(sdmTMB)
 mesh &lt;- make_mesh(cg, xy_cols = c(&quot;x_km&quot;, &quot;y_km&quot;), cutoff = 2)     # no two vertices closer than 2 km
 mesh$mesh$n                                                        # number of vertices</code></pre>
 <pre><code>## [1] 131</code></pre>
 <p><img src="Week14_SpatialRegression_files/figure-html/mesh-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
-<p>The mesh extends past the study area so the edge of the mesh doesn't distort the field near the outermost plots (boundary effects).</p>
-<p>Each plot's field value is a weighted average of at most three vertex values, so the matrix that maps vertex values to plots is mostly zeros (that is, it is a <strong>sparse matrix</strong>, which can have huge computational advantages!):</p>
+<p>The mesh extends past the study area so the edge of the mesh doesn’t
+distort the field near the outermost plots (boundary effects).</p>
+<p>Each plot’s field value is a weighted average of at most three vertex
+values, so the matrix that maps vertex values to plots is mostly zeros
+(that is, it is a <strong>sparse matrix</strong>, which can have huge
+computational advantages!):</p>
 <pre class="r"><code>A &lt;- fmesher::fm_basis(mesh$mesh, loc = as.matrix(cg[, c(&quot;x_km&quot;, &quot;y_km&quot;)]))
 dim(A)                                    # 200 plots by K vertices</code></pre>
 <pre><code>## [1] 200 131</code></pre>
 <pre class="r"><code>i &lt;- which(Matrix::rowSums(A != 0) == 3)[1]
 A[i, A[i, ] != 0]                         # one plot&#39;s three weights</code></pre>
 <pre><code>## [1] 0.4606667 0.2522539 0.2870794</code></pre>
-<p>The second half of the idea is the prior on the vertex values <span class="math inline">\(\mathbf{w}\)</span>. Lindgren, Rue, and Lindström (2011) showed how to choose a multivariate Normal for <span class="math inline">\(\mathbf{w}\)</span> so that the tent-function surface behaves like a Gaussian process with Matérn covariance, and so that the <strong>precision matrix</strong> <span class="math inline">\(Q = \Sigma^{-1}\)</span> of <span class="math inline">\(\mathbf{w}\)</span> is sparse: each vertex is tied directly only to vertices a step or two away. For this mesh <span class="math inline">\(Q\)</span> averages 17.2 nonzero entries per row, out of 131. Sparse matrices factor in far less time than dense ones! In this approach, the cost grows with the number of vertices, not the number of plots.<a href="#fn13" class="footnoteRef" id="fnref13"><sup>13</sup></a></p>
-<p>Compare the &quot;smooth functions&quot; we constructed from basis functions last week. A penalized spline is a linear model (basis functions times weights), with a penalty on the weights to limit wiggliness. A Gaussian process does the same job with a covariance function (a kernel) in place of basis functions. The mesh version of a random field approximates a Gaussian process with a basis expansion.</p>
-<p>GPs are conceptually elegant, but as the timings above show, they get slow as data sets get large. Basis-function approximations like the mesh/SPDE approach in <code>sdmTMB</code> and <code>R-INLA</code> are messier conceptually, but they make large data sets practical, along with extensions such as barriers and fields that change through time. The mesh is one of several ways to approximate a GP with basis functions. Another is the <strong>Hilbert space Gaussian process</strong> (HSGP), which <code>brms</code> uses when you ask for it.<a href="#fn14" class="footnoteRef" id="fnref14"><sup>14</sup></a></p>
-<p>Getting back to the mesh/SPDE approach: the main user decision is the mesh itself. Too coarse, and the tents can't follow the field; finer than needed, and the fit slows for nothing.</p>
+<p>The second half of the idea is the prior on the vertex values <span
+class="math inline">\(\mathbf{w}\)</span>. Lindgren, Rue, and Lindström
+(2011) showed how to choose a multivariate Normal for <span
+class="math inline">\(\mathbf{w}\)</span> so that the tent-function
+surface behaves like a Gaussian process with Matérn covariance, and so
+that the <strong>precision matrix</strong> <span class="math inline">\(Q
+= \Sigma^{-1}\)</span> of <span
+class="math inline">\(\mathbf{w}\)</span> is sparse: each vertex is tied
+directly only to vertices a step or two away. For this mesh <span
+class="math inline">\(Q\)</span> averages 17.2 nonzero entries per row,
+out of 131. Sparse matrices factor in far less time than dense ones! In
+this approach, the cost grows with the number of vertices, not the
+number of plots.<a href="#fn13" class="footnote-ref"
+id="fnref13"><sup>13</sup></a></p>
+<p>Compare the “smooth functions” we constructed from basis functions
+last week. A penalized spline is a linear model (basis functions times
+weights), with a penalty on the weights to limit wiggliness. A Gaussian
+process does the same job with a covariance function (a kernel) in place
+of basis functions. The mesh version of a random field approximates a
+Gaussian process with a basis expansion.</p>
+<p>GPs are conceptually elegant, but as the timings above show, they get
+slow as data sets get large. Basis-function approximations like the
+mesh/SPDE approach in <code>sdmTMB</code> and <code>R-INLA</code> are
+messier conceptually, but they make large data sets practical, along
+with extensions such as barriers and fields that change through time.
+The mesh is one of several ways to approximate a GP with basis
+functions. Another is the <strong>Hilbert space Gaussian
+process</strong> (HSGP), which <code>brms</code> uses when you ask for
+it.<a href="#fn14" class="footnote-ref"
+id="fnref14"><sup>14</sup></a></p>
+<p>Getting back to the mesh/SPDE approach: the main user decision is the
+mesh itself. Too coarse, and the tents can’t follow the field; finer
+than needed, and the fit slows for nothing.</p>
 <div class="w746mesh" id="meshw">
 <style>
 .w746mesh{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:780px}
@@ -1047,14 +1274,31 @@ draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> With the field's range at 10 km, start with a mesh edge length of 15 km and shorten it. At what edge length does the mesh version stop improving in any way you'd care about? Now set the range to 4 km and repeat. What rule relates the two?</p>
+<p><strong>Question:</strong> With the field’s range at 10 km, start
+with a mesh edge length of 15 km and shorten it. At what edge length
+does the mesh version stop improving in any way you’d care about? Now
+set the range to 4 km and repeat. What rule relates the two?</p>
 </blockquote>
 </div>
 <div id="packages" class="section level2">
 <h2>5. One model, two packages</h2>
-<p>Fitting by hand with <code>optim()</code> shows what the model is, but don't do it in real life. It slows down quickly as the number of plots grows (<a href="#mesh">section 4</a>), and with a non-normal response the field can no longer be folded into <span class="math inline">\(V\)</span>, so the likelihood needs an integral over it. Use a package instead: <code>glmmTMB</code> for the full GP, <code>sdmTMB</code> for the much faster mesh (SPDE) method, or <code>R-INLA</code> (through <code>inlabru</code>) for a fully Bayesian fit.</p>
-<p>Both packages below fit the model of <a href="#gp-space">section 3</a>.<a href="#fn15" class="footnoteRef" id="fnref15"><sup>15</sup></a> They differ in how they represent the field and how they estimate.</p>
-<p><strong><code>glmmTMB</code></strong> builds the full covariance matrix, as we did. The coordinates go into a <code>numFactor</code>, and the field is an <code>exp()</code> term grouped by a factor with one level (all plots belong to the same landscape):</p>
+<p>Fitting by hand with <code>optim()</code> shows what the model is,
+but don’t do it in real life. It slows down quickly as the number of
+plots grows (<a href="#mesh">section 4</a>), and with a non-normal
+response the field can no longer be folded into <span
+class="math inline">\(V\)</span>, so the likelihood needs an integral
+over it. Use a package instead: <code>glmmTMB</code> for the full GP,
+<code>sdmTMB</code> for the much faster mesh (SPDE) method, or
+<code>R-INLA</code> (through <code>inlabru</code>) for a fully Bayesian
+fit.</p>
+<p>Both packages below fit the model of <a href="#gp-space">section
+3</a>.<a href="#fn15" class="footnote-ref"
+id="fnref15"><sup>15</sup></a> They differ in how they represent the
+field and how they estimate.</p>
+<p><strong><code>glmmTMB</code></strong> builds the full covariance
+matrix, as we did. The coordinates go into a <code>numFactor</code>, and
+the field is an <code>exp()</code> term grouped by a factor with one
+level (all plots belong to the same landscape):</p>
 <pre class="r"><code>library(glmmTMB)
 cg$pos &lt;- numFactor(cg$x_km, cg$y_km)
 cg$all &lt;- factor(1)
@@ -1064,8 +1308,10 @@ time_glmmtmb &lt;- system.time(
 c(logLik(fit_glmmtmb), by_hand = -fit_hand$value)</code></pre>
 <pre><code>##             by_hand 
 ## -169.7104 -169.7104</code></pre>
-<p>Same model, same likelihood, same answer as <code>optim()</code>.<a href="#fn16" class="footnoteRef" id="fnref16"><sup>16</sup></a></p>
-<p><strong><code>sdmTMB</code></strong> uses the mesh. The model call is a <code>glmmTMB</code>-style formula plus the mesh:</p>
+<p>Same model, same likelihood, same answer as <code>optim()</code>.<a
+href="#fn16" class="footnote-ref" id="fnref16"><sup>16</sup></a></p>
+<p><strong><code>sdmTMB</code></strong> uses the mesh. The model call is
+a <code>glmmTMB</code>-style formula plus the mesh:</p>
 <pre class="r"><code>time_sdmtmb &lt;- system.time(
   fit_sdmtmb &lt;- sdmTMB(log_biomass ~ burned + elev_km, data = cg, mesh = mesh, spatial = &quot;on&quot;)
 )[[&quot;elapsed&quot;]]
@@ -1088,8 +1334,26 @@ fit_sdmtmb</code></pre>
 ## ML criterion at convergence: 172.921
 ## 
 ## See ?tidy.sdmTMB to extract these values as a data frame.</code></pre>
-<p>It maximizes the likelihood, integrating over the vertex values with the <a href="Week12_MixedModels.html#glmm-by-hand">Laplace approximation</a> (exact here, since everything is Normal). In its output, <code>Spatial SD</code> is <span class="math inline">\(\sigma_s\)</span>, <code>Dispersion parameter</code> is <span class="math inline">\(\sigma_e\)</span>, and <code>Matérn range</code> is the range.</p>
+<p>It maximizes the likelihood, integrating over the vertex values with
+the <a href="Week12_MixedModels.html#glmm-by-hand">Laplace
+approximation</a> (exact here, since everything is Normal). In its
+output, <code>Spatial SD</code> is <span
+class="math inline">\(\sigma_s\)</span>,
+<code>Dispersion parameter</code> is <span
+class="math inline">\(\sigma_e\)</span>, and <code>Matérn range</code>
+is the range.</p>
 <table>
+<colgroup>
+<col width="26%" />
+<col width="5%" />
+<col width="5%" />
+<col width="11%" />
+<col width="5%" />
+<col width="12%" />
+<col width="12%" />
+<col width="12%" />
+<col width="8%" />
+</colgroup>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -1146,7 +1410,7 @@ fit_sdmtmb</code></pre>
 <td align="right">0.71</td>
 <td align="right">8.2</td>
 <td align="right">0.27</td>
-<td align="right">1.5</td>
+<td align="right">1.6</td>
 </tr>
 <tr class="odd">
 <td align="left"><code>sdmTMB</code>, mesh (Matérn)</td>
@@ -1161,10 +1425,19 @@ fit_sdmtmb</code></pre>
 </tr>
 </tbody>
 </table>
-<p>For the exponential fits, the range is <span class="math inline">\(2\hat\ell\)</span>.</p>
-<p>The three spatial fits agree on the fire effect to within a fraction of a standard error, although <code>sdmTMB</code> uses a different correlation function from the one the data were simulated with. The mesh fit does put more of the variance in <span class="math inline">\(\sigma_e\)</span> (0.42 against 0.27). Its Matérn field is smoother than an exponential one,<a href="#fn17" class="footnoteRef" id="fnref17"><sup>17</sup></a> and a mesh can't represent variation finer than its triangles, so the roughest part of the field gets counted as plot-level noise.</p>
+<p>For the exponential fits, the range is <span
+class="math inline">\(2\hat\ell\)</span>.</p>
+<p>The three spatial fits agree on the fire effect to within a fraction
+of a standard error, although <code>sdmTMB</code> uses a different
+correlation function from the one the data were simulated with. The mesh
+fit does put more of the variance in <span
+class="math inline">\(\sigma_e\)</span> (0.42 against 0.27). Its Matérn
+field is smoother than an exponential one,<a href="#fn17"
+class="footnote-ref" id="fnref17"><sup>17</sup></a> and a mesh can’t
+represent variation finer than its triangles, so the roughest part of
+the field gets counted as plot-level noise.</p>
 <p>Each package has its own names for the same parameters:</p>
-<table>
+<table style="width:99%;">
 <colgroup>
 <col width="17%" />
 <col width="27%" />
@@ -1182,28 +1455,48 @@ fit_sdmtmb</code></pre>
 <tbody>
 <tr class="odd">
 <td align="left"><code>glmmTMB</code> <code>exp()</code></td>
-<td align="left"><code>Std.Dev.</code> of the <code>all</code> group in <code>VarCorr()</code></td>
-<td align="left"><span class="math inline">\(\ell\)</span>: <code>exp(getME(fit, &quot;theta&quot;))[2]</code></td>
+<td align="left"><code>Std.Dev.</code> of the <code>all</code> group in
+<code>VarCorr()</code></td>
+<td align="left"><span class="math inline">\(\ell\)</span>:
+<code>exp(getME(fit, "theta"))[2]</code></td>
 <td align="left"><code>sigma(fit)</code></td>
 </tr>
 <tr class="even">
 <td align="left"><code>sdmTMB</code></td>
 <td align="left"><code>Spatial SD</code> (<code>sigma_O</code>)</td>
-<td align="left"><code>Matérn range</code> (about <span class="math inline">\(2\ell\)</span>)</td>
-<td align="left"><code>Dispersion parameter</code> (<code>phi</code>)</td>
+<td align="left"><code>Matérn range</code> (about <span
+class="math inline">\(2\ell\)</span>)</td>
+<td align="left"><code>Dispersion parameter</code>
+(<code>phi</code>)</td>
 </tr>
 </tbody>
 </table>
 <p>Which to use?</p>
 <ul>
-<li><strong><code>glmmTMB</code></strong> when you already have a <code>glmmTMB</code> model and up to a thousand or so locations: the spatial term is one more piece of the formula, next to random effects, zero inflation, and the rest.</li>
-<li><strong><code>sdmTMB</code></strong> for larger data sets and for maps: fast, a short syntax, built-in prediction, simulation, and cross-validation, and fields that change over time (<code>spatiotemporal = &quot;ar1&quot;</code>), and barriers the field can't cross, such as a coastline.<a href="#fn18" class="footnoteRef" id="fnref18"><sup>18</sup></a> It was written for species distribution models from survey data.</li>
-<li><strong><code>R-INLA</code></strong>, through <code>inlabru</code>, when you want posteriors and priors, or model parts the others lack (several likelihoods sharing a field, many kinds of random effect, point patterns). It has the steepest learning curve of the three; the <a href="#bonus-inla">bonus section</a> fits this model with it.</li>
+<li><strong><code>glmmTMB</code></strong> when you already have a
+<code>glmmTMB</code> model and up to a thousand or so locations: the
+spatial term is one more piece of the formula, next to random effects,
+zero inflation, and the rest.</li>
+<li><strong><code>sdmTMB</code></strong> for larger data sets and for
+maps: fast, a short syntax, built-in prediction, simulation, and
+cross-validation, and fields that change over time
+(<code>spatiotemporal = "ar1"</code>), and barriers the field can’t
+cross, such as a coastline.<a href="#fn18" class="footnote-ref"
+id="fnref18"><sup>18</sup></a> It was written for species distribution
+models from survey data.</li>
+<li><strong><code>R-INLA</code></strong>, through <code>inlabru</code>,
+when you want posteriors and priors, or model parts the others lack
+(several likelihoods sharing a field, many kinds of random effect, point
+patterns). It has the steepest learning curve of the three; the <a
+href="#bonus-inla">bonus section</a> fits this model with it.</li>
 </ul>
 </div>
 <div id="gam-space" class="section level2">
 <h2>6. The GAM alternative: a smooth of the coordinates</h2>
-<p>A penalized spline and a Gaussian process are two ways of building a smooth surface (<a href="#mesh">section 4</a>), so the spatial surface can also be a <a href="Week13_HierarchicalModelsAndGAMs.html#gam">GAM smooth</a> of the two coordinates:</p>
+<p>A penalized spline and a Gaussian process are two ways of building a
+smooth surface (<a href="#mesh">section 4</a>), so the spatial surface
+can also be a <a href="Week13_HierarchicalModelsAndGAMs.html#gam">GAM
+smooth</a> of the two coordinates:</p>
 <pre class="r"><code>library(mgcv)
 fit_gam &lt;- gam(log_biomass ~ burned + elev_km + s(x_km, y_km, k = 100), data = cg, method = &quot;REML&quot;)
 summary(fit_gam)$p.table</code></pre>
@@ -1214,7 +1507,11 @@ summary(fit_gam)$p.table</code></pre>
 <pre class="r"><code>summary(fit_gam)$s.table</code></pre>
 <pre><code>##                  edf   Ref.df        F p-value
 ## s(x_km,y_km) 53.6366 70.54586 5.234974       0</code></pre>
-<p><code>s(x_km, y_km)</code> is a thin plate spline, the two-dimensional relative of last week's curve: basis functions over the map, a penalty on the surface's curvature, and REML to choose the penalty. <code>mgcv</code> can also build the smooth from a Gaussian process kernel:</p>
+<p><code>s(x_km, y_km)</code> is a thin plate spline, the
+two-dimensional relative of last week’s curve: basis functions over the
+map, a penalty on the surface’s curvature, and REML to choose the
+penalty. <code>mgcv</code> can also build the smooth from a Gaussian
+process kernel:</p>
 <pre class="r"><code>fit_gam_gp &lt;- gam(log_biomass ~ burned + elev_km + s(x_km, y_km, bs = &quot;gp&quot;, m = 2, k = 100),
                   data = cg, method = &quot;REML&quot;)       # m = 2: exponential correlation
 summary(fit_gam_gp)$p.table</code></pre>
@@ -1267,7 +1564,7 @@ summary(fit_gam_gp)$p.table</code></pre>
 <td align="right">0.42</td>
 </tr>
 <tr class="odd">
-<td align="left"><code>gam()</code>, <code>bs = &quot;gp&quot;</code></td>
+<td align="left"><code>gam()</code>, <code>bs = "gp"</code></td>
 <td align="right">0.48</td>
 <td align="right">0.14</td>
 <td align="right">-1.54</td>
@@ -1276,15 +1573,33 @@ summary(fit_gam_gp)$p.table</code></pre>
 </tr>
 </tbody>
 </table>
-<p>The GAMs give nearly the same fire effect as the random field models. Elevation is another matter: its standard error under the thin plate spline is 3.9, against 0.59 for the exponential field (and 2.4 with <code>bs = &quot;gp&quot;</code>). Both <code>mgcv</code> smooths leave planes unpenalized (any flat tilt of the surface costs nothing), and in this landscape elevation is close to a tilted plane: easting and northing alone explain 94% of its variation. The smooth can stand in for elevation at no cost, so the data can't say how much of the east-west gradient belongs to which. The random field penalizes broad slopes as well as wiggles (it has mean zero and a finite range), which leaves broad gradients mostly to the covariates; <code>mgcv</code>'s defaults penalize only the wiggliness.<a href="#fn19" class="footnoteRef" id="fnref19"><sup>19</sup></a></p>
+<p>The GAMs give nearly the same fire effect as the random field models.
+Elevation is another matter: its standard error under the thin plate
+spline is 3.9, against 0.59 for the exponential field (and 2.4 with
+<code>bs = "gp"</code>). Both <code>mgcv</code> smooths leave planes
+unpenalized (any flat tilt of the surface costs nothing), and in this
+landscape elevation is close to a tilted plane: easting and northing
+alone explain 94% of its variation. The smooth can stand in for
+elevation at no cost, so the data can’t say how much of the east-west
+gradient belongs to which. The random field penalizes broad slopes as
+well as wiggles (it has mean zero and a finite range), which leaves
+broad gradients mostly to the covariates; <code>mgcv</code>’s defaults
+penalize only the wiggliness.<a href="#fn19" class="footnote-ref"
+id="fnref19"><sup>19</sup></a></p>
 <p><img src="Week14_SpatialRegression_files/figure-html/surface-maps-1.png" width="960" style="display: block; margin: auto;" /></p>
-<p>The left map is the field the data were simulated from (blue below zero, red above). The fitted field's correlation with it across the grid is 0.80; the GAM smooth's is 0.59, lower partly because the smooth has also taken on some of the elevation gradient.</p>
-<p><strong>Which approach, when?</strong> The two are close relatives, and for many data sets either will do.<a href="#fn20" class="footnoteRef" id="fnref20"><sup>20</sup></a> Some things do favor one or the other:</p>
+<p>The left map is the field the data were simulated from (blue below
+zero, red above). The fitted field’s correlation with it across the grid
+is 0.80; the GAM smooth’s is 0.59, lower partly because the smooth has
+also taken on some of the elevation gradient.</p>
+<p><strong>Which approach, when?</strong> The two are close relatives,
+and for many data sets either will do.<a href="#fn20"
+class="footnote-ref" id="fnref20"><sup>20</sup></a> Some things do favor
+one or the other:</p>
 <table>
 <colgroup>
 <col width="34%" />
 <col width="17%" />
-<col width="47%" />
+<col width="48%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -1295,44 +1610,77 @@ summary(fit_gam_gp)$p.table</code></pre>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">Space is a nuisance: you want valid SEs for covariates and a rough map of what's left</td>
+<td align="left">Space is a nuisance: you want valid SEs for covariates
+and a rough map of what’s left</td>
 <td align="left">GAM smooth</td>
-<td align="left">one extra term in <code>gam()</code>; nothing to build or tune beyond <code>k</code></td>
+<td align="left">one extra term in <code>gam()</code>; nothing to build
+or tune beyond <code>k</code></td>
 </tr>
 <tr class="even">
-<td align="left">You want the scale of dependence itself: how far does similarity reach, how much variance is spatial</td>
+<td align="left">You want the scale of dependence itself: how far does
+similarity reach, how much variance is spatial</td>
 <td align="left">random field</td>
-<td align="left"><span class="math inline">\(\ell\)</span> and <span class="math inline">\(\sigma_s\)</span> are parameters with standard errors; a smooth has only an edf (in <code>bs = &quot;gp&quot;</code> the range is fixed in advance, not estimated)</td>
+<td align="left"><span class="math inline">\(\ell\)</span> and <span
+class="math inline">\(\sigma_s\)</span> are parameters with standard
+errors; a smooth has only an edf (in <code>bs = "gp"</code> the range is
+fixed in advance, not estimated)</td>
 </tr>
 <tr class="odd">
-<td align="left">Prediction away from the data, with honest uncertainty</td>
+<td align="left">Prediction away from the data, with honest
+uncertainty</td>
 <td align="left">random field</td>
-<td align="left">the field returns to zero and its SE to <span class="math inline">\(\sigma_s\)</span> beyond the range; a thin plate spline keeps extending its last tilt</td>
+<td align="left">the field returns to zero and its SE to <span
+class="math inline">\(\sigma_s\)</span> beyond the range; a thin plate
+spline keeps extending its last tilt</td>
 </tr>
 <tr class="even">
-<td align="left">A field that changes through time (annual surveys, tracking a range shift)</td>
+<td align="left">A field that changes through time (annual surveys,
+tracking a range shift)</td>
 <td align="left">random field</td>
-<td align="left"><code>sdmTMB</code> and <code>R-INLA</code> have spatiotemporal fields (independent, random walk, AR(1)) built in</td>
+<td align="left"><code>sdmTMB</code> and <code>R-INLA</code> have
+spatiotemporal fields (independent, random walk, AR(1)) built in</td>
 </tr>
 </tbody>
 </table>
-<p>The <a href="#bonus-which">bonus section</a> has more cases (other smooths in the model, patchy fields, a covariate that is smooth in space, very large data sets, barriers, Bayesian fits). Why the two are so close, and where they part ways (the smooth's unpenalized plane, non-normal data), is the subject of the bonus page on <a href="Bonus_SmoothsAndCovariance.html">smooths and correlated errors</a>.</p>
-<p>Whichever you choose, check the residuals for leftover spatial pattern (<a href="#demo-check">below</a>).</p>
+<p>The <a href="#bonus-which">bonus section</a> has more cases (other
+smooths in the model, patchy fields, a covariate that is smooth in
+space, very large data sets, barriers, Bayesian fits). Why the two are
+so close, and where they part ways (the smooth’s unpenalized plane,
+non-normal data), is the subject of the bonus page on <a
+href="Bonus_SmoothsAndCovariance.html">smooths and correlated
+errors</a>.</p>
+<p>Whichever you choose, check the residuals for leftover spatial
+pattern (<a href="#demo-check">below</a>).</p>
 </div>
 <div id="spatial-discussion" class="section level2">
 <h2>Discussion</h2>
-<p><strong>Q1.</strong> The ordinary regression puts the fire effect at 0.98 (SE 0.11); the spatial models put it near 0.50 (SE 0.14). A colleague objects: &quot;Fire scars are spatial patches. Your random field is a patchy surface. It has soaked up half of the fire effect.&quot; How would you respond? What survey design would have made the two easier to separate?</p>
-<p><strong>Q2.</strong> The elevation coefficient has a standard error of 0.19 in the ordinary regression, 0.59 with an exponential random field, and 3.9 with a thin plate smooth. The estimates are -1.51, -1.44, and -0.39. Which would you report to the district, and what would you say about it?</p>
-<p><strong>Q3.</strong> The random field stands in for whatever varies smoothly across the landscape and isn't in the model. Look at the fitted field in the maps above. If you could add one field season of measurements, what would you measure and where, and what would you expect to happen to <span class="math inline">\(\hat\sigma_s\)</span> if you guessed right?</p>
+<p><strong>Q1.</strong> The ordinary regression puts the fire effect at
+0.98 (SE 0.11); the spatial models put it near 0.50 (SE 0.14). A
+colleague objects: “Fire scars are spatial patches. Your random field is
+a patchy surface. It has soaked up half of the fire effect.” How would
+you respond? What survey design would have made the two easier to
+separate?</p>
+<p><strong>Q2.</strong> The elevation coefficient has a standard error
+of 0.19 in the ordinary regression, 0.59 with an exponential random
+field, and 3.9 with a thin plate smooth. The estimates are -1.51, -1.44,
+and -0.39. Which would you report to the district, and what would you
+say about it?</p>
+<p><strong>Q3.</strong> The random field stands in for whatever varies
+smoothly across the landscape and isn’t in the model. Look at the fitted
+field in the maps above. If you could add one field season of
+measurements, what would you measure and where, and what would you
+expect to happen to <span class="math inline">\(\hat\sigma_s\)</span> if
+you guessed right?</p>
 </div>
 <div id="bonus-which" class="section level2">
 <h2>Bonus: more on choosing a smooth or a random field</h2>
-<p>More situations that favor one approach or the other, beyond those in <a href="#gam-space">section 6</a>:</p>
+<p>More situations that favor one approach or the other, beyond those in
+<a href="#gam-space">section 6</a>:</p>
 <table>
 <colgroup>
 <col width="34%" />
 <col width="17%" />
-<col width="47%" />
+<col width="48%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -1343,47 +1691,85 @@ summary(fit_gam_gp)$p.table</code></pre>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">The model already has other smooths (season, depth, a nonlinear covariate)</td>
+<td align="left">The model already has other smooths (season, depth, a
+nonlinear covariate)</td>
 <td align="left">GAM smooth</td>
-<td align="left">everything in one <code>mgcv</code> formula; <code>te()</code> and <code>by =</code> for surfaces that change with a covariate</td>
+<td align="left">everything in one <code>mgcv</code> formula;
+<code>te()</code> and <code>by =</code> for surfaces that change with a
+covariate</td>
 </tr>
 <tr class="even">
-<td align="left">Fine-scale, patchy variation relative to plot spacing</td>
+<td align="left">Fine-scale, patchy variation relative to plot
+spacing</td>
 <td align="left">random field</td>
-<td align="left">exponential and Matérn fields are rough; a smooth with moderate <code>k</code> captures broad trends and can leave short-range correlation in the residuals</td>
+<td align="left">exponential and Matérn fields are rough; a smooth with
+moderate <code>k</code> captures broad trends and can leave short-range
+correlation in the residuals</td>
 </tr>
 <tr class="odd">
 <td align="left">A covariate of interest is itself smooth in space</td>
 <td align="left">random field, with care</td>
-<td align="left">a mean-zero field with finite range competes less for broad gradients; check how the coefficient moves either way</td>
+<td align="left">a mean-zero field with finite range competes less for
+broad gradients; check how the coefficient moves either way</td>
 </tr>
 <tr class="even">
 <td align="left">Tens of thousands of locations or more</td>
 <td align="left">either</td>
-<td align="left"><code>mgcv::bam()</code> or a mesh; not a dense covariance matrix</td>
+<td align="left"><code>mgcv::bam()</code> or a mesh; not a dense
+covariance matrix</td>
 </tr>
 <tr class="odd">
 <td align="left">Coastlines, lakes, and other barriers</td>
 <td align="left">either, specialized</td>
-<td align="left">soap film smooths in <code>mgcv</code>; barrier models in <code>R-INLA</code> and <code>sdmTMB</code></td>
+<td align="left">soap film smooths in <code>mgcv</code>; barrier models
+in <code>R-INLA</code> and <code>sdmTMB</code></td>
 </tr>
 <tr class="even">
 <td align="left">Bayesian inference with informative priors</td>
-<td align="left">random field in <code>R-INLA</code>, or either in <code>brms</code></td>
-<td align="left"><code>brms</code> takes <code>s()</code> and <code>gp()</code> terms; MCMC with a Gaussian process is slow beyond a few hundred points</td>
+<td align="left">random field in <code>R-INLA</code>, or either in
+<code>brms</code></td>
+<td align="left"><code>brms</code> takes <code>s()</code> and
+<code>gp()</code> terms; MCMC with a Gaussian process is slow beyond a
+few hundred points</td>
 </tr>
 </tbody>
 </table>
 </div>
 <div id="bonus-matern" class="section level2">
 <h2>Bonus: the Matérn family</h2>
-<p>The Matérn family has a second parameter besides the length-scale: the smoothness <span class="math inline">\(\nu\)</span>. The exponential is <span class="math inline">\(\nu = 1/2\)</span> (rough surfaces), and as <span class="math inline">\(\nu \to \infty\)</span> the Matérn becomes last week's squared exponential (very smooth surfaces). The mesh-based packages (<code>sdmTMB</code>, <code>R-INLA</code>) use <span class="math inline">\(\nu = 1\)</span>, which is in between. Smoothness is hard to estimate from field data, so it is usually fixed. The Matérn correlation is</p>
-<p><span class="math display">\[\rho(d) = \frac{2^{1-\nu}}{\Gamma(\nu)} (\kappa d)^\nu K_\nu(\kappa d)\]</span></p>
-<p>with <span class="math inline">\(K_\nu\)</span> a modified Bessel function and <span class="math inline">\(\kappa\)</span> an inverse length-scale; for <span class="math inline">\(\nu = 1/2\)</span> it reduces to <span class="math inline">\(e^{-\kappa d}\)</span>. Packages that use the Matérn report a <strong>range</strong>, <span class="math inline">\(\sqrt{8\nu}/\kappa\)</span>, the distance at which the correlation has fallen to about 0.13. For the exponential that distance is <span class="math inline">\(2\ell\)</span>.</p>
+<p>The Matérn family has a second parameter besides the length-scale:
+the smoothness <span class="math inline">\(\nu\)</span>. The exponential
+is <span class="math inline">\(\nu = 1/2\)</span> (rough surfaces), and
+as <span class="math inline">\(\nu \to \infty\)</span> the Matérn
+becomes last week’s squared exponential (very smooth surfaces). The
+mesh-based packages (<code>sdmTMB</code>, <code>R-INLA</code>) use <span
+class="math inline">\(\nu = 1\)</span>, which is in between. Smoothness
+is hard to estimate from field data, so it is usually fixed. The Matérn
+correlation is</p>
+<p><span class="math display">\[\rho(d) = \frac{2^{1-\nu}}{\Gamma(\nu)}
+(\kappa d)^\nu K_\nu(\kappa d)\]</span></p>
+<p>with <span class="math inline">\(K_\nu\)</span> a modified Bessel
+function and <span class="math inline">\(\kappa\)</span> an inverse
+length-scale; for <span class="math inline">\(\nu = 1/2\)</span> it
+reduces to <span class="math inline">\(e^{-\kappa d}\)</span>. Packages
+that use the Matérn report a <strong>range</strong>, <span
+class="math inline">\(\sqrt{8\nu}/\kappa\)</span>, the distance at which
+the correlation has fallen to about 0.13. For the exponential that
+distance is <span class="math inline">\(2\ell\)</span>.</p>
 </div>
 <div id="bonus-inla" class="section level2">
 <h2>Bonus: a Bayesian fit with R-INLA</h2>
-<p><code>R-INLA</code> uses the same mesh and the same sparse precision matrix as <code>sdmTMB</code>, and is Bayesian: it returns posterior distributions, computed by a fast deterministic approximation in place of MCMC.<a href="#fn21" class="footnoteRef" id="fnref21"><sup>21</sup></a> We call it through <strong><code>inlabru</code></strong>, a front end that writes the whole model as one formula.<a href="#fn22" class="footnoteRef" id="fnref22"><sup>22</sup></a> The plots go in as an <code>sf</code> object, so the field term can find each plot's location (<code>geometry</code>), and the field gets priors for its range and <span class="math inline">\(\sigma_s\)</span>:</p>
+<p><code>R-INLA</code> uses the same mesh and the same sparse precision
+matrix as <code>sdmTMB</code>, and is Bayesian: it returns posterior
+distributions, computed by a fast deterministic approximation in place
+of MCMC.<a href="#fn21" class="footnote-ref"
+id="fnref21"><sup>21</sup></a> We call it through
+<strong><code>inlabru</code></strong>, a front end that writes the whole
+model as one formula.<a href="#fn22" class="footnote-ref"
+id="fnref22"><sup>22</sup></a> The plots go in as an <code>sf</code>
+object, so the field term can find each plot’s location
+(<code>geometry</code>), and the field gets priors for its range and
+<span class="math inline">\(\sigma_s\)</span>:</p>
 <pre class="r"><code>library(INLA)
 library(inlabru)
 library(sf)
@@ -1403,16 +1789,40 @@ round(fit_inla$summary.fixed[, c(&quot;mean&quot;, &quot;sd&quot;, &quot;0.025qu
 ## Precision for the Gaussian observations  5.739      4.351    5.693      7.392
 ## Range for field                         10.249      5.983    9.832     16.957
 ## Stdev for field                          0.674      0.526    0.668      0.857</code></pre>
-<p>The priors are <em>penalized complexity</em> priors, which are stated as tail probabilities: here, an even chance that the range is under 5 km, and a 5% chance that <span class="math inline">\(\sigma_s\)</span> is over 1.<a href="#fn23" class="footnoteRef" id="fnref23"><sup>23</sup></a> In the output, <code>Stdev for field</code> is <span class="math inline">\(\sigma_s\)</span>, <code>Range for field</code> is the range, and <code>Precision for the Gaussian observations</code> is <span class="math inline">\(1/\sigma_e^2\)</span>.</p>
-<p>The posterior mean fire effect is 0.54 (posterior SD 0.14), against 0.55 (SE 0.14) from <code>sdmTMB</code>. The posterior medians are 0.67 for <span class="math inline">\(\sigma_s\)</span>, 9.8 km for the range, and 0.42 for <span class="math inline">\(\sigma_e\)</span>, close to <code>sdmTMB</code>'s 0.64, 8.9, and 0.42.</p>
+<p>The priors are <em>penalized complexity</em> priors, which are stated
+as tail probabilities: here, an even chance that the range is under 5
+km, and a 5% chance that <span class="math inline">\(\sigma_s\)</span>
+is over 1.<a href="#fn23" class="footnote-ref"
+id="fnref23"><sup>23</sup></a> In the output,
+<code>Stdev for field</code> is <span
+class="math inline">\(\sigma_s\)</span>, <code>Range for field</code> is
+the range, and <code>Precision for the Gaussian observations</code> is
+<span class="math inline">\(1/\sigma_e^2\)</span>.</p>
+<p>The posterior mean fire effect is 0.54 (posterior SD 0.14), against
+0.55 (SE 0.14) from <code>sdmTMB</code>. The posterior medians are 0.67
+for <span class="math inline">\(\sigma_s\)</span>, 9.8 km for the range,
+and 0.42 for <span class="math inline">\(\sigma_e\)</span>, close to
+<code>sdmTMB</code>’s 0.64, 8.9, and 0.42.</p>
 </div>
 <div id="bonus-brms" class="section level2">
 <h2>Bonus: a spatial term in brms</h2>
-<p>For a fully Bayesian fit by MCMC, <code>brms</code> accepts both forms: an <code>mgcv</code> smooth, <code>s(x_km, y_km, k = 100)</code>, fit as a random effect as in <a href="Week13_HierarchicalModelsAndGAMs.html#smooth-brms">last week's bonus</a>, or a Gaussian process, <code>gp(x_km, y_km)</code>. An exact <code>gp()</code> builds the dense covariance matrix at every MCMC step, which is slow for 200 plots and impractical for thousands; <code>gp(x_km, y_km, k = 20, c = 5/4)</code> uses a basis-function approximation that scales much better. Neither is run here.</p>
+<p>For a fully Bayesian fit by MCMC, <code>brms</code> accepts both
+forms: an <code>mgcv</code> smooth, <code>s(x_km, y_km, k = 100)</code>,
+fit as a random effect as in <a
+href="Week13_HierarchicalModelsAndGAMs.html#smooth-brms">last week’s
+bonus</a>, or a Gaussian process, <code>gp(x_km, y_km)</code>. An exact
+<code>gp()</code> builds the dense covariance matrix at every MCMC step,
+which is slow for 200 plots and impractical for thousands;
+<code>gp(x_km, y_km, k = 20, c = 5/4)</code> uses a basis-function
+approximation that scales much better. Neither is run here.</p>
 </div>
 <div id="bonus-gls" class="section level2">
 <h2>Bonus: the same model with <code>gls()</code> in nlme</h2>
-<p><code>gls()</code> from <code>nlme</code> fits the model of <a href="#gp-space">section 3</a> with a spatial correlation structure in place of the AR(1) structure on the <a href="Week12_MixedModels.html#ar1">Week 12 page</a>. Like the by-hand fit and <code>glmmTMB</code>, it builds the full covariance matrix.</p>
+<p><code>gls()</code> from <code>nlme</code> fits the model of <a
+href="#gp-space">section 3</a> with a spatial correlation structure in
+place of the AR(1) structure on the <a
+href="Week12_MixedModels.html#ar1">Week 12 page</a>. Like the by-hand
+fit and <code>glmmTMB</code>, it builds the full covariance matrix.</p>
 <pre class="r"><code>library(nlme)
 fit_gls &lt;- gls(log_biomass ~ burned + elev_km, data = cg, method = &quot;ML&quot;,
                correlation = corExp(form = ~ x_km + y_km, nugget = TRUE))
@@ -1424,7 +1834,14 @@ round(summary(fit_gls)$tTable, 3)</code></pre>
 <pre class="r"><code>c(logLik_gls = as.numeric(logLik(fit_gls)), logLik_by_hand = -fit_hand$value)</code></pre>
 <pre><code>##     logLik_gls logLik_by_hand 
 ##      -169.7104      -169.7104</code></pre>
-<p>The coefficients and log-likelihood match the by-hand fit. <code>gls()</code> reports the covariance parameters differently: its <code>range</code> is <span class="math inline">\(\ell\)</span>, its <code>nugget</code> is the nugget's share of the total variance, <span class="math inline">\(\sigma_e^2 / (\sigma_s^2 + \sigma_e^2)\)</span>, and its residual standard error is the total SD, <span class="math inline">\(\sqrt{\sigma_s^2 + \sigma_e^2}\)</span>. Converting back:</p>
+<p>The coefficients and log-likelihood match the by-hand fit.
+<code>gls()</code> reports the covariance parameters differently: its
+<code>range</code> is <span class="math inline">\(\ell\)</span>, its
+<code>nugget</code> is the nugget’s share of the total variance, <span
+class="math inline">\(\sigma_e^2 / (\sigma_s^2 + \sigma_e^2)\)</span>,
+and its residual standard error is the total SD, <span
+class="math inline">\(\sqrt{\sigma_s^2 + \sigma_e^2}\)</span>.
+Converting back:</p>
 <pre class="r"><code>gls_cor &lt;- coef(fit_gls$modelStruct$corStruct, unconstrained = FALSE)
 total_sd &lt;- sigma(fit_gls)
 round(c(sigma_s = total_sd * sqrt(1 - gls_cor[[&quot;nugget&quot;]]), ell = gls_cor[[&quot;range&quot;]],
@@ -1442,28 +1859,59 @@ round(c(sigma_s = total_sd * sqrt(1 - gls_cor[[&quot;nugget&quot;]]), ell = gls_
 ##  Residual standard error:
 ##     lower      est.     upper 
 ## 0.6199016 0.7581120 0.9271372</code></pre>
-<p>The approximate 95% interval for the range runs from 2.1 to 8.0 km (the truth is 6): 200 plots say roughly how far the correlation reaches, not much more.<a href="#fn24" class="footnoteRef" id="fnref24"><sup>24</sup></a> <code>gls()</code> is limited to Normal responses; for counts or presence/absence, use <code>glmmTMB</code> or <code>sdmTMB</code>.</p>
+<p>The approximate 95% interval for the range runs from 2.1 to 8.0 km
+(the truth is 6): 200 plots say roughly how far the correlation reaches,
+not much more.<a href="#fn24" class="footnote-ref"
+id="fnref24"><sup>24</sup></a> <code>gls()</code> is limited to Normal
+responses; for counts or presence/absence, use <code>glmmTMB</code> or
+<code>sdmTMB</code>.</p>
 </div>
 </div>
 <div id="demo" class="section level1">
 <h1>A spatial analysis from start to finish</h1>
-<p>Back to the cheatgrass survey example. Recall that the district had two questions: one about the role of fire in driving cheatgrass biomass, and another about where to apply treatments.</p>
-<p>To answer them, we will set up some candidate models, build a spatial mesh, check the model fit, compare models using AIC and cross-validation, and make predictive maps of cheatgrass biomass with their uncertainty. We use the <code>sdmTMB</code> package throughout.</p>
+<p>Back to the cheatgrass survey example. Recall that the district had
+two questions: one about the role of fire in driving cheatgrass biomass,
+and another about where to apply treatments.</p>
+<p>To answer them, we will set up some candidate models, build a spatial
+mesh, check the model fit, compare models using AIC and
+cross-validation, and make predictive maps of cheatgrass biomass with
+their uncertainty. We use the <code>sdmTMB</code> package
+throughout.</p>
 <div id="demo-problem" class="section level2">
 <h2>1. Problem and candidate models</h2>
-<p>The district's questions: how much does a past fire raise cheatgrass biomass, and where is biomass above its treatment threshold of 60 g per square meter (log biomass above 4.09)?</p>
+<p>The district’s questions: how much does a past fire raise cheatgrass
+biomass, and where is biomass above its treatment threshold of 60 g per
+square meter (log biomass above 4.09)?</p>
 <p>Three candidate models:</p>
 <ul>
-<li><strong>M0, no spatial term.</strong> Fire and elevation explain what there is to explain; the rest is plot-level noise.</li>
-<li><strong>M1, spatial.</strong> Fire and elevation, plus a random field for unmeasured conditions shared by neighbors.</li>
-<li><strong>M2, spatial with an interaction.</strong> As M1, with a fire effect that changes with elevation (cheatgrass does poorly at high, cold sites whether or not they burned).</li>
+<li><strong>M0, no spatial term.</strong> Fire and elevation explain
+what there is to explain; the rest is plot-level noise.</li>
+<li><strong>M1, spatial.</strong> Fire and elevation, plus a random
+field for unmeasured conditions shared by neighbors.</li>
+<li><strong>M2, spatial with an interaction.</strong> As M1, with a fire
+effect that changes with elevation (cheatgrass does poorly at high, cold
+sites whether or not they burned).</li>
 </ul>
-<p>Two practical points before fitting. Coordinates should be projected (not geographic coordinates like longitude and latitude),<a href="#fn25" class="footnoteRef" id="fnref25"><sup>25</sup></a> in units that make distances meaningful, and scaled so the range is a moderate number (for example, by putting the origin at a corner of the study area). Projections usually come in meters, but kilometers generally work better, as here.</p>
-<p>Second, center the other covariates so the intercept means something (here elevation is in km above 1800 m, so the intercept is for a central elevation within the study area) and so the intercept isn't strongly correlated with the slopes.</p>
+<p>Two practical points before fitting. Coordinates should be projected
+(not geographic coordinates like longitude and latitude),<a href="#fn25"
+class="footnote-ref" id="fnref25"><sup>25</sup></a> in units that make
+distances meaningful, and scaled so the range is a moderate number (for
+example, by putting the origin at a corner of the study area).
+Projections usually come in meters, but kilometers generally work
+better, as here.</p>
+<p>Second, center the other covariates so the intercept means something
+(here elevation is in km above 1800 m, so the intercept is for a central
+elevation within the study area) and so the intercept isn’t strongly
+correlated with the slopes.</p>
 </div>
 <div id="demo-mesh" class="section level2">
 <h2>2. The mesh</h2>
-<p><code>make_mesh()</code> needs just one major decision, the resolution. <code>cutoff</code> is the shortest edge allowed, in the units of the coordinates (here, km). A common starting point is an edge length of a third to a fifth of the range you expect, and the residual <a href="#variogram">variogram</a> suggested the range is around 10 km. Then check that the answers don't depend on the choice:</p>
+<p><code>make_mesh()</code> needs just one major decision, the
+resolution. <code>cutoff</code> is the shortest edge allowed, in the
+units of the coordinates (here, km). A common starting point is an edge
+length of a third to a fifth of the range you expect, and the residual
+<a href="#variogram">variogram</a> suggested the range is around 10 km.
+Then check that the answers don’t depend on the choice:</p>
 <pre class="r"><code>mesh_check &lt;- t(sapply(c(1, 2, 3, 5, 8), function(co) {
   m &lt;- make_mesh(cg, c(&quot;x_km&quot;, &quot;y_km&quot;), cutoff = co)
   f &lt;- sdmTMB(log_biomass ~ burned + elev_km, data = cg, mesh = m, spatial = &quot;on&quot;)
@@ -1479,9 +1927,15 @@ round(mesh_check, 2)</code></pre>
 ## [3,]      3       90 0.49    0.14  6.18    0.75 -169.58
 ## [4,]      5       53 0.55    0.12  8.72    0.64 -187.74
 ## [5,]      8       38 0.69    0.12  0.00 1632.71 -200.74</code></pre>
-<p>With cutoffs of 1 to 3 km the fire effect and its standard error hardly move. The range and <span class="math inline">\(\sigma_s\)</span> move more, which says how loosely the data determine them. At 5 km the log-likelihood drops, and at 8 km the fit falls apart (look at the range). We keep the 2-km mesh from <a href="#mesh">above</a>.</p>
+<p>With cutoffs of 1 to 3 km the fire effect and its standard error
+hardly move. The range and <span class="math inline">\(\sigma_s\)</span>
+move more, which says how loosely the data determine them. At 5 km the
+log-likelihood drops, and at 8 km the fit falls apart (look at the
+range). We keep the 2-km mesh from <a href="#mesh">above</a>.</p>
 <blockquote>
-<p><strong>Question:</strong> The 1-km mesh has almost twice the vertices of the 2-km mesh. What did the extra vertices buy? When would you need them?</p>
+<p><strong>Question:</strong> The 1-km mesh has almost twice the
+vertices of the 2-km mesh. What did the extra vertices buy? When would
+you need them?</p>
 </blockquote>
 </div>
 <div id="demo-check" class="section level2">
@@ -1499,16 +1953,38 @@ m2 &lt;- sdmTMB(log_biomass ~ burned * elev_km, data = cg, mesh = mesh, spatial 
 <pre><code>## ✔ No sigma parameters are &lt; 0.01</code></pre>
 <pre><code>## ✔ No sigma parameters are &gt; 100</code></pre>
 <pre><code>## ✔ Range parameter doesn&#39;t look unreasonably large</code></pre>
-<p><code>sanity()</code> runs the checks you would otherwise do by hand after <code>optim()</code>: did the optimizer converge, is the Hessian usable, are any standard errors or variance parameters suspicious.</p>
-<p>Then the more formal goodness-of-fit checks. If the spatial field has done its job, what's left should look like independent noise. The <code>DHARMa</code> package checks this by simulation: it simulates many new data sets from the fitted model and asks where each observation falls among its own simulated values. If the model is right, those positions (scaled residuals between 0 and 1) are uniform, whatever the response distribution.<a href="#fn26" class="footnoteRef" id="fnref26"><sup>26</sup></a> <code>sdmTMB</code> supplies the simulations, and <code>dharma_residuals()</code> hands them to <code>DHARMa</code>:</p>
+<p><code>sanity()</code> runs the checks you would otherwise do by hand
+after <code>optim()</code>: did the optimizer converge, is the Hessian
+usable, are any standard errors or variance parameters suspicious.</p>
+<p>Then the more formal goodness-of-fit checks. If the spatial field has
+done its job, what’s left should look like independent noise. The
+<code>DHARMa</code> package checks this by simulation: it simulates many
+new data sets from the fitted model and asks where each observation
+falls among its own simulated values. If the model is right, those
+positions (scaled residuals between 0 and 1) are uniform, whatever the
+response distribution.<a href="#fn26" class="footnote-ref"
+id="fnref26"><sup>26</sup></a> <code>sdmTMB</code> supplies the
+simulations, and <code>dharma_residuals()</code> hands them to
+<code>DHARMa</code>:</p>
 <pre class="r"><code>library(DHARMa)
 set.seed(746)
 dh_m1 &lt;- dharma_residuals(simulate(m1, nsim = 250, type = &quot;mle-mvn&quot;), m1, return_DHARMa = TRUE, plot = FALSE)
 plot(dh_m1)</code></pre>
 <p><img src="Week14_SpatialRegression_files/figure-html/demo-dharma-1.png" width="864" style="display: block; margin: auto;" /></p>
-<p>The left panel is a QQ plot of the scaled residuals against a uniform distribution, with three tests: uniformity (KS), dispersion, and outliers. The right panel plots the residuals against the predictions; the quantile lines should run flat at 0.25, 0.5, and 0.75.</p>
-<p>The uniformity test passes (p = 0.10). The dispersion test and the right panel both flag the same thing: the residuals bunch toward 0.5 (dispersion ratio 0.52, and the outer quantile lines sit inside 0.25 and 0.75). That is an artifact, not a problem with the model.<a href="#fn27" class="footnoteRef" id="fnref27"><sup>27</sup></a> Check what a test assumes before acting on it.</p>
-<p>For spatial data the key test is whether neighbors' residuals still resemble each other. <code>testSpatialAutocorrelation()</code> computes Moran's <span class="math inline">\(I\)</span> on the residuals; M0, without a field, is the contrast:</p>
+<p>The left panel is a QQ plot of the scaled residuals against a uniform
+distribution, with three tests: uniformity (KS), dispersion, and
+outliers. The right panel plots the residuals against the predictions;
+the quantile lines should run flat at 0.25, 0.5, and 0.75.</p>
+<p>The uniformity test passes (p = 0.10). The dispersion test and the
+right panel both flag the same thing: the residuals bunch toward 0.5
+(dispersion ratio 0.52, and the outer quantile lines sit inside 0.25 and
+0.75). That is an artifact, not a problem with the model.<a href="#fn27"
+class="footnote-ref" id="fnref27"><sup>27</sup></a> Check what a test
+assumes before acting on it.</p>
+<p>For spatial data the key test is whether neighbors’ residuals still
+resemble each other. <code>testSpatialAutocorrelation()</code> computes
+Moran’s <span class="math inline">\(I\)</span> on the residuals; M0,
+without a field, is the contrast:</p>
 <pre class="r"><code>dh_m0 &lt;- dharma_residuals(simulate(m0, nsim = 250, type = &quot;mle-mvn&quot;), m0, return_DHARMa = TRUE, plot = FALSE)
 sa_m0 &lt;- testSpatialAutocorrelation(dh_m0, x = cg$x_km, y = cg$y_km, plot = FALSE)
 sa_m1 &lt;- testSpatialAutocorrelation(dh_m1, x = cg$x_km, y = cg$y_km, plot = FALSE)
@@ -1517,14 +1993,19 @@ round(rbind(M0 = c(sa_m0$statistic[&quot;observed&quot;], p = sa_m0$p.value),
 <pre><code>##    observed     p
 ## M0    0.094 0.000
 ## M1   -0.011 0.545</code></pre>
-<p>A residual variogram shows the same thing, and shows how far the pattern reaches:</p>
+<p>A residual variogram shows the same thing, and shows how far the
+pattern reaches:</p>
 <pre class="r"><code>cg$resid_m1 &lt;- residuals(m1, type = &quot;mle-mvn&quot;)
 cg_sp$resid_m1 &lt;- cg$resid_m1
 cg_sp$resid_m0 &lt;- as.numeric(scale(cg$resid_lm))
 vg_m0 &lt;- variogram(resid_m0 ~ 1, cg_sp, cutoff = 20, width = 2)
 vg_m1 &lt;- variogram(resid_m1 ~ 1, cg_sp, cutoff = 20, width = 2)</code></pre>
 <p><img src="Week14_SpatialRegression_files/figure-html/demo-residual-plots-1.png" width="576" style="display: block; margin: auto;" /></p>
-<p>M0's residuals are strongly autocorrelated (Moran's <span class="math inline">\(I\)</span> p &lt; 0.001), and its variogram rises with distance. M1's are not (p = 0.54), and its variogram is flat near 1 at every distance: no spatial pattern is left.<a href="#fn28" class="footnoteRef" id="fnref28"><sup>28</sup></a></p>
+<p>M0’s residuals are strongly autocorrelated (Moran’s <span
+class="math inline">\(I\)</span> p &lt; 0.001), and its variogram rises
+with distance. M1’s are not (p = 0.54), and its variogram is flat near 1
+at every distance: no spatial pattern is left.<a href="#fn28"
+class="footnote-ref" id="fnref28"><sup>28</sup></a></p>
 </div>
 <div id="demo-compare" class="section level2">
 <h2>4. Compare</h2>
@@ -1543,8 +2024,19 @@ aic</code></pre>
 ## 2 burned           0.562      0.157    0.255     0.868
 ## 3 elev_km         -1.48       0.634   -2.72     -0.239
 ## 4 burned:elev_km  -0.0791     0.494   -1.05      0.890</code></pre>
-<p>M1 is best. The interaction costs a parameter and adds little, so M2 is an example of an <a href="Week10_ModelComparison.html#frequentist">uninformative parameter</a>: within 2 AIC units of the best model only because it contains it. M0 is far behind.</p>
-<p>The district's second question is about prediction at places without plots, which calls for testing directly with <a href="Week10_ModelComparison.html#cross-validation">cross-validation</a>. Here spatial data set a trap. If plots are held out at random, each held-out plot has neighbors still in the training set, and the random field can predict it from them. That is a poor test of predicting a new area. Holding out whole blocks keeps the test data independent of the training data:</p>
+<p>M1 is best. The interaction costs a parameter and adds little, so M2
+is an example of an <a
+href="Week10_ModelComparison.html#frequentist">uninformative
+parameter</a>: within 2 AIC units of the best model only because it
+contains it. M0 is far behind.</p>
+<p>The district’s second question is about prediction at places without
+plots, which calls for testing directly with <a
+href="Week10_ModelComparison.html#cross-validation">cross-validation</a>.
+Here spatial data set a trap. If plots are held out at random, each
+held-out plot has neighbors still in the training set, and the random
+field can predict it from them. That is a poor test of predicting a new
+area. Holding out whole blocks keeps the test data independent of the
+training data:</p>
 <pre class="r"><code>set.seed(746)
 fold_random &lt;- sample(rep(1:10, length.out = nrow(cg)))                           # 10 random folds
 fold_block &lt;- as.integer(factor(paste(floor(cg$x_km / 10), floor(cg$y_km / 10))))  # 10-km blocks
@@ -1562,15 +2054,28 @@ round(cv_tab, 3)                  # root mean squared prediction error, log biom
 ## random_folds 0.730 0.538
 ## block_folds  0.794 0.784</code></pre>
 <p><img src="Week14_SpatialRegression_files/figure-html/demo-blocks-plot-1.png" width="624" style="display: block; margin: auto;" /></p>
-<p>With random folds the spatial model's prediction error is 26% lower than M0's. With whole 10-km blocks held out, the two models predict about equally well (0.79 and 0.78).<a href="#fn29" class="footnoteRef" id="fnref29"><sup>29</sup></a> A block's center is farther from the remaining plots than the field's correlation reaches, so the field has little to offer there and prediction falls back on fire and elevation.<a href="#fn30" class="footnoteRef" id="fnref30"><sup>30</sup></a></p>
+<p>With random folds the spatial model’s prediction error is 26% lower
+than M0’s. With whole 10-km blocks held out, the two models predict
+about equally well (0.79 and 0.78).<a href="#fn29" class="footnote-ref"
+id="fnref29"><sup>29</sup></a> A block’s center is farther from the
+remaining plots than the field’s correlation reaches, so the field has
+little to offer there and prediction falls back on fire and elevation.<a
+href="#fn30" class="footnote-ref" id="fnref30"><sup>30</sup></a></p>
 <blockquote>
-<p><strong>Question:</strong> The district wants a map of the surveyed area, including the roadless block. Which of the two cross-validation results describes how well that map will do, and where on the map does each one apply?</p>
+<p><strong>Question:</strong> The district wants a map of the surveyed
+area, including the roadless block. Which of the two cross-validation
+results describes how well that map will do, and where on the map does
+each one apply?</p>
 </blockquote>
 </div>
 <div id="demo-predict" class="section level2">
 <h2>5. Predict</h2>
-<p>Prediction at a new location uses everything the model knows: the regression part (based on fire history and elevation) plus the spatial field (inferred from nearby plots). Geostatistics calls this <strong>kriging</strong>.</p>
-<p>The prediction grid has a row for each half-kilometer cell, with the same covariates as the plots:</p>
+<p>Prediction at a new location uses everything the model knows: the
+regression part (based on fire history and elevation) plus the spatial
+field (inferred from nearby plots). Geostatistics calls this
+<strong>kriging</strong>.</p>
+<p>The prediction grid has a row for each half-kilometer cell, with the
+same covariates as the plots:</p>
 <pre class="r"><code>pred &lt;- predict(m1, newdata = grid)
 head(pred[, c(&quot;x_km&quot;, &quot;y_km&quot;, &quot;est&quot;, &quot;est_non_rf&quot;, &quot;omega_s&quot;)], 3)</code></pre>
 <pre><code>##   x_km y_km      est est_non_rf   omega_s
@@ -1581,31 +2086,63 @@ head(pred[, c(&quot;x_km&quot;, &quot;y_km&quot;, &quot;est&quot;, &quot;est_non
 sims &lt;- predict(m1, newdata = grid, nsim = 500)      # 500 draws of the predicted surface
 pred$se &lt;- apply(sims, 1, sd)
 pred$p_exceed &lt;- rowMeans(sims &gt; log(60))            # P(expected log biomass is above the threshold)</code></pre>
-<p><code>est</code> is the prediction, <code>est_non_rf</code> its regression part, and <code>omega_s</code> the field.</p>
-<p>Calling <code>predict()</code> with <code>nsim</code> returns draws from the joint uncertainty in the coefficients and the field.<a href="#fn31" class="footnoteRef" id="fnref31"><sup>31</sup></a></p>
+<p><code>est</code> is the prediction, <code>est_non_rf</code> its
+regression part, and <code>omega_s</code> the field.</p>
+<p>Calling <code>predict()</code> with <code>nsim</code> returns draws
+from the joint uncertainty in the coefficients and the field.<a
+href="#fn31" class="footnote-ref" id="fnref31"><sup>31</sup></a></p>
 <p><img src="Week14_SpatialRegression_files/figure-html/demo-maps-1.png" width="960" style="display: block; margin: auto;" /></p>
-<p>The regression part alone (top left) shows the joint effects of fire and elevation. The top right map adds the spatial field (the effects of unmeasured, spatially correlated covariates).</p>
-<p>The standard error (bottom left) is lowest next to plots and highest in the roadless block and at the corners (mean 0.31 in the block, 0.23 elsewhere).</p>
-<p>The last map is the one that answers the district's question: the probability that each cell is above the threshold, with a contour at 0.5.</p>
-<p>Since the data are simulated, the true surface is known. Across the grid, M1's predictions miss the true log biomass by 0.37 (root mean squared error), against 0.64 for M0. Of the cells flagged with probability above 0.5, 81% are truly above the threshold, and the flagged cells include 67% of all cells that are.</p>
+<p>The regression part alone (top left) shows the joint effects of fire
+and elevation. The top right map adds the spatial field (the effects of
+unmeasured, spatially correlated covariates).</p>
+<p>The standard error (bottom left) is lowest next to plots and highest
+in the roadless block and at the corners (mean 0.31 in the block, 0.23
+elsewhere).</p>
+<p>The last map is the one that answers the district’s question: the
+probability that each cell is above the threshold, with a contour at
+0.5.</p>
+<p>Since the data are simulated, the true surface is known. Across the
+grid, M1’s predictions miss the true log biomass by 0.37 (root mean
+squared error), against 0.64 for M0. Of the cells flagged with
+probability above 0.5, 81% are truly above the threshold, and the
+flagged cells include 67% of all cells that are.</p>
 <blockquote>
-<p><strong>Question:</strong> The district can treat only a quarter of the area the map flags. Would you send crews to the cells with the highest predicted biomass, or the highest probability of exceeding the threshold? Where do the two rankings disagree?</p>
+<p><strong>Question:</strong> The district can treat only a quarter of
+the area the map flags. Would you send crews to the cells with the
+highest predicted biomass, or the highest probability of exceeding the
+threshold? Where do the two rankings disagree?</p>
 </blockquote>
 </div>
 <div id="demo-answer" class="section level2">
 <h2>6. What we tell the district</h2>
 <ul>
-<li><strong>Fire.</strong> Burned plots tend to harbor about 1.7 times the cheatgrass biomass of comparable unburned plots (95% interval 1.3 to 2.3). A regression that ignored the spatial pattern put this at 2.7 times, with a standard error less than half of what it should have been.</li>
-<li><strong>Elevation.</strong> Biomass falls with elevation, but this survey can't say how steeply (95% interval for the slope -2.7 to -0.3 per km).</li>
-<li><strong>Unmeasured conditions.</strong> Something not in the model varies over distances of about 9 km and moves log biomass about as much as fire does (<span class="math inline">\(\hat\sigma_s =\)</span> 0.64). The field map shows where, which may hint at what the unmeasured covariates are.</li>
-<li><strong>The map.</strong> Predictions are good near plots and no better than the covariates far from them. The roadless block needs plots before anyone should act on its predictions.</li>
+<li><strong>Fire.</strong> Burned plots tend to harbor about 1.7 times
+the cheatgrass biomass of comparable unburned plots (95% interval 1.3 to
+2.3). A regression that ignored the spatial pattern put this at 2.7
+times, with a standard error less than half of what it should have
+been.</li>
+<li><strong>Elevation.</strong> Biomass falls with elevation, but this
+survey can’t say how steeply (95% interval for the slope -2.7 to -0.3
+per km).</li>
+<li><strong>Unmeasured conditions.</strong> Something not in the model
+varies over distances of about 9 km and moves log biomass about as much
+as fire does (<span class="math inline">\(\hat\sigma_s =\)</span> 0.64).
+The field map shows where, which may hint at what the unmeasured
+covariates are.</li>
+<li><strong>The map.</strong> Predictions are good near plots and no
+better than the covariates far from them. The roadless block needs plots
+before anyone should act on its predictions.</li>
 </ul>
-<p>The spatial model is corroborated against two other plausible candidates, one without a field and one with an interaction.</p>
+<p>The spatial model is corroborated against two other plausible
+candidates, one without a field and one with an interaction.</p>
 </div>
 <div id="demo-counts" class="section level2">
 <h2>Bonus: counts and other responses</h2>
-<p>A random field goes into a GLM the way a random intercept does, on the scale of the linear predictor. The survey also counted cheatgrass seedlings in a small frame at each plot:</p>
-<p><span class="math display">\[\text{seedlings}_i \sim \text{Poisson}(\mu_i), \qquad
+<p>A random field goes into a GLM the way a random intercept does, on
+the scale of the linear predictor. The survey also counted cheatgrass
+seedlings in a small frame at each plot:</p>
+<p><span class="math display">\[\text{seedlings}_i \sim
+\text{Poisson}(\mu_i), \qquad
 \log \mu_i = \mathbf{x}_i^T\boldsymbol\beta + s_i\]</span></p>
 <pre class="r"><code>fit_pois_glm &lt;- glm(seedlings ~ burned + elev_km, data = cg, family = poisson)
 fit_pois_sp &lt;- sdmTMB(seedlings ~ burned + elev_km, data = cg, mesh = mesh, spatial = &quot;on&quot;, family = poisson())
@@ -1614,47 +2151,292 @@ round(rbind(glm = summary(fit_pois_glm)$coefficients[2, 1:2],
 <pre><code>##         Estimate Std. Error
 ## glm        0.892      0.072
 ## spatial    0.676      0.171</code></pre>
-<p>The same thing happens as with log biomass: the fire coefficient moves toward the truth (0.5) and its standard error more than doubles. The likelihood can no longer be written as one multivariate Normal, because the field has to be <a href="Week12_MixedModels.html#glmm-by-hand">integrated out numerically</a>; the packages do it with the Laplace approximation. Only the <code>family</code> argument changes: <code>nbinom2()</code> for overdispersed counts, <code>binomial()</code> for presence/absence, <code>tweedie()</code> or a delta model for biomass with zeros. <code>glmmTMB</code> and <code>R-INLA</code> take the same step in their own syntax.</p>
+<p>The same thing happens as with log biomass: the fire coefficient
+moves toward the truth (0.5) and its standard error more than doubles.
+The likelihood can no longer be written as one multivariate Normal,
+because the field has to be <a
+href="Week12_MixedModels.html#glmm-by-hand">integrated out
+numerically</a>; the packages do it with the Laplace approximation. Only
+the <code>family</code> argument changes: <code>nbinom2()</code> for
+overdispersed counts, <code>binomial()</code> for presence/absence,
+<code>tweedie()</code> or a delta model for biomass with zeros.
+<code>glmmTMB</code> and <code>R-INLA</code> take the same step in their
+own syntax.</p>
 </div>
 <div id="wod" class="section level2">
 <h2>A take-home exercise</h2>
-<p>The WOD (workout of the day, a short exercise) that goes with this page is <a href="wod/WOD_Week14_Lecture1_Neighbors.pdf"><em>Neighbors</em></a>. It uses a different data set, snow measurements at 60 stations, and asks for the piece this page leaves out: predicting at a new location by hand.</p>
+<p>The WOD (workout of the day, a short exercise) that goes with this
+page is <a
+href="wod/WOD_Week14_Lecture1_Neighbors.pdf"><em>Neighbors</em></a>. It
+uses a different data set, snow measurements at 60 stations, and asks
+for the piece this page leaves out: predicting at a new location by
+hand.</p>
 </div>
 </div>
-<div class="footnotes">
+<div class="footnotes footnotes-end-of-document">
 <hr />
 <ol>
-<li id="fn1"><p><code>INLA</code> isn't on CRAN. Install it with <code>install.packages(&quot;INLA&quot;, repos = c(getOption(&quot;repos&quot;), INLA = &quot;https://inla.r-inla-download.org/R/stable&quot;), dep = TRUE)</code>. It is a large download, and it's fine to skip it.<a href="#fnref1">↩</a></p></li>
-<li id="fn2"><p>Tobler stated it in passing in a 1970 paper simulating urban growth around Detroit (<em>Economic Geography</em> 46: 234-240). Geographers have argued since about whether it deserves the word &quot;law&quot; (see the 2004 forum in <em>Annals of the Association of American Geographers</em>, vol. 94). Treat it as an empirical regularity that usually holds, not a guarantee; the <a href="#variogram">variogram</a> is one way to check it in a given data set.<a href="#fnref2">↩</a></p></li>
-<li id="fn3"><p>Bolker gives spatial models only a few pages (section 10.3), but the whole of his Chapter 10, on modeling variance, is about this idea. Random intercepts and slopes, AR(1) errors, and a spatial field are all ways of writing down the covariance matrix <span class="math inline">\(V\)</span>.<a href="#fnref3">↩</a></p></li>
-<li id="fn4"><p>The log fails for plots with no cheatgrass, which real clipped-biomass data usually include. A Tweedie or delta (hurdle) family in <code>sdmTMB</code> handles exact zeros.<a href="#fnref4">↩</a></p></li>
-<li id="fn5"><p>The script that generated the data is <a href="rcode/sim_Week14_cheatgrass.R">sim_Week14_cheatgrass.R</a>.<a href="#fnref5">↩</a></p></li>
-<li id="fn6"><p>The exact answer needs no simulation. If the errors have covariance <span class="math inline">\(V\)</span>, the least-squares estimate <span class="math inline">\(\hat\beta = (X^TX)^{-1}X^Ty\)</span> has covariance <span class="math inline">\((X^TX)^{-1}X^T V X (X^TX)^{-1}\)</span>, which reduces to the usual <span class="math inline">\(\sigma^2 (X^TX)^{-1}\)</span> only when <span class="math inline">\(V = \sigma^2 I\)</span>. With the true <span class="math inline">\(V\)</span> here the SE of the fire coefficient is 0.23.<a href="#fnref6">↩</a></p></li>
-<li id="fn7"><p>The &quot;semi&quot; is the factor of ½, which puts the curve on the variance scale. If two residuals each have variance <span class="math inline">\(\sigma^2\)</span> and covariance <span class="math inline">\(C(d)\)</span>, then <span class="math inline">\(E[(e_i - e_j)^2] = 2\sigma^2 - 2C(d)\)</span>, so <span class="math inline">\(\gamma(d) = \sigma^2 - C(d)\)</span>: the variogram is the covariance function turned upside down, and it levels off at the variance itself (the sill) once <span class="math inline">\(C(d)\)</span> reaches zero. There are two reasons to work with differences rather than estimate <span class="math inline">\(C(d)\)</span> directly. A constant mean cancels in <span class="math inline">\(e_i - e_j\)</span>, so it needn't be estimated first (with correlated data an estimated mean is imprecise, and it biases covariance estimates low). And the variogram stays defined for processes whose variance keeps growing as the area grows, such as a random walk across the landscape, as long as differences over a fixed distance are well behaved. Some sources call <span class="math inline">\(2\gamma(d)\)</span> the variogram and <span class="math inline">\(\gamma(d)\)</span> the semivariogram; <code>gstat</code> and this page call the plot of <span class="math inline">\(\gamma\)</span> the variogram.<a href="#fnref7">↩</a></p></li>
-<li id="fn8"><p>A one-number summary of the same thing is Moran's <span class="math inline">\(I\)</span>, a correlation between each residual and a distance-weighted average of its neighbors (<code>ape::Moran.I()</code>). It makes a quick test for &quot;is there any spatial pattern?&quot;, but it doesn't say how far the pattern reaches, and a model needs to know.<a href="#fnref8">↩</a></p></li>
-<li id="fn9"><p>For an interactive introduction to Gaussian processes, see <a href="https://distill.pub/2019/visual-exploration-gaussian-processes/">A Visual Exploration of Gaussian Processes</a> (Görtler, Kehlbeck, and Deussen 2019, <em>Distill</em>).<a href="#fnref9">↩</a></p></li>
-<li id="fn10"><p>Last week's amplitude <span class="math inline">\(\alpha\)</span> is this page's <span class="math inline">\(\sigma_s\)</span>. Geostatistics arrived at the same model decades before machine learning named it a Gaussian process, which is why the vocabulary (nugget, sill, range, kriging) is different.<a href="#fnref10">↩</a></p></li>
-<li id="fn11"><p>Older geostatistics fit the curve to the variogram points by least squares and then predicted in a second step. Maximum likelihood fits the coefficients and the covariance parameters together and gives standard errors for all of them.<a href="#fnref11">↩</a></p></li>
-<li id="fn12"><p>To factor <span class="math inline">\(V\)</span> here means a Cholesky decomposition, <span class="math inline">\(V = LL^T\)</span> with <span class="math inline">\(L\)</span> lower triangular. It gives everything the multivariate Normal likelihood needs without ever forming <span class="math inline">\(V^{-1}\)</span>: <span class="math inline">\(\log|V| = 2\sum_i \log L_{ii}\)</span>, and for the residual vector <span class="math inline">\(\mathbf{r} = \mathbf{y} - X\boldsymbol\beta\)</span>, solving <span class="math inline">\(L\mathbf{z} = \mathbf{r}\)</span> for <span class="math inline">\(\mathbf{z}\)</span> (one row at a time, from the top) gives <span class="math inline">\(\mathbf{r}^T V^{-1}\mathbf{r} = \mathbf{z}^T\mathbf{z}\)</span>.<a href="#fnref12">↩</a></p></li>
-<li id="fn13"><p>This is called the SPDE approach, because the link between the Matérn covariance and a sparse <span class="math inline">\(Q\)</span> comes from a stochastic partial differential equation whose solutions are Matérn fields (Lindgren et al. 2011, <em>J. R. Stat. Soc. B</em> 73: 423-498). You can use it without the equation. An AR(1) series has the same property in one dimension: its covariance matrix <span class="math inline">\(\phi^{|s-t|}\)</span> is full, but its precision matrix is tridiagonal, since each year is tied directly only to the years before and after.<a href="#fnref13">↩</a></p></li>
-<li id="fn14"><p>An HSGP (Solin and Särkkä 2020, <em>Stat. Comput.</em> 30: 419-446; Riutort-Mayol et al. 2023, <em>Stat. Comput.</em> 33: 17) writes the field as a sum of sine-shaped basis functions on a box around the data, with weights whose prior variances come from the kernel. The GP becomes a linear model with a prior on its weights, much like a penalized spline. In <code>brms</code>, <code>gp(x_km, y_km, k = 20)</code> uses it, with <code>k</code> setting the number of basis functions; without <code>k</code>, <code>gp()</code> fits the exact GP. It works best with one to three coordinates. <code>mgcv</code>'s <code>bs = &quot;gp&quot;</code> smooth is also a reduced-rank approximation. Other fast methods, such as nearest-neighbor GPs (the <code>spNNGP</code> package), make the precision matrix sparse without a basis expansion.<a href="#fnref14">↩</a></p></li>
-<li id="fn15"><p>Other packages fit it too. <code>nlme::gls()</code> takes a spatial correlation structure the way it took AR(1) on the <a href="Week12_MixedModels.html#ar1">Week 12 page</a>; see the <a href="#bonus-gls">bonus section</a> below. It handles Normal responses only and slows down past a few hundred locations. <code>spmodel::splm()</code> has <code>lm()</code>-style syntax, <code>splm(log_biomass ~ burned + elev_km, data = cg, spcov_type = &quot;exponential&quot;, xcoord = x_km, ycoord = y_km)</code>, with built-in prediction and approximations for large data sets; with <code>estmethod = &quot;ml&quot;</code> (its default is REML) it matches the by-hand fit's log-likelihood. All of these are for point data, measured at locations. Areal data, summarized over polygons such as counties or watersheds, usually get conditional or simultaneous autoregressive (CAR or SAR) models, in which neighbors are defined by shared borders rather than distance: <code>spdep</code> and <code>spatialreg</code>, <code>spmodel::spautor()</code>, or a <code>car()</code> term in <code>brms</code>.<a href="#fnref15">↩</a></p></li>
-<li id="fn16"><p>Swap <code>exp()</code> for <code>mat()</code> to fit a Matérn with the smoothness estimated, or <code>gau()</code> for the squared exponential. Like our <code>optim()</code> fit, <code>glmmTMB</code> builds the dense matrix, so it slows down past a thousand or so locations.<a href="#fnref16">↩</a></p></li>
-<li id="fn17"><p>It has smoothness <span class="math inline">\(\nu = 1\)</span>, against <span class="math inline">\(1/2\)</span> for the exponential; see the <a href="#bonus-matern">Matérn bonus</a>.<a href="#fnref17">↩</a></p></li>
-<li id="fn18"><p>Barrier meshes come from the companion package <code>sdmTMBextra</code> (<code>add_barrier_mesh()</code>, which takes the mesh and an <code>sf</code> polygon of the barrier; load <code>sdmTMBextra</code> after <code>sdmTMB</code>). They use the barrier model of Bakka et al. (2019, <em>Spatial Statistics</em>), also available in <code>R-INLA</code>: triangles inside the barrier get a much shorter range, so correlation has to travel around it rather than across.<a href="#fnref18">↩</a></p></li>
-<li id="fn19"><p>This is the spatial confounding from <a href="#gp-space">section 3</a>. It affects every model on this page to some degree (compare the elevation SEs from <code>lm()</code> and the field models), and no choice of package removes it. Adding a penalty on the planes (<code>select = TRUE</code> in <code>gam()</code>) helps only a little here.<a href="#fnref19">↩</a></p></li>
-<li id="fn20"><p>Miller, Glennie, and Seaton (2020, <em>J. Agric. Biol. Environ. Stat.</em> 25: 1-16) show that the mesh-based random field can itself be fit as an <code>mgcv</code> smooth with a custom penalty.<a href="#fnref20">↩</a></p></li>
-<li id="fn21"><p>INLA stands for integrated nested Laplace approximation (Rue, Martino, and Chopin 2009, <em>J. R. Stat. Soc. B</em> 71: 319-392). It applies to models whose unobserved layer is Gaussian, which covers every model on this page.<a href="#fnref21">↩</a></p></li>
-<li id="fn22"><p><code>inlabru</code> builds the projection matrix <code>A</code> from <a href="#mesh">section 4</a> and the rest of INLA's input for you. Many older tutorials call <code>inla()</code> directly, building <code>A</code> with <code>inla.spde.make.A()</code> and bundling it with the data in an <code>inla.stack()</code>; for this model the estimates are identical. <code>inlabru</code> also fits predictors that are nonlinear in the parameters and point-process models of species locations.<a href="#fnref22">↩</a></p></li>
-<li id="fn23"><p>Fuglstad et al. (2019, <em>J. Am. Stat. Assoc.</em> 114: 445-452). The prior shrinks the field toward a simpler model (a long range and a small variance), so a field has to be supported by the data to appear. <code>sdmTMB</code> accepts the same priors through <code>sdmTMBpriors()</code> and <code>pc_matern()</code>, and <code>glmmTMB</code> has a <code>priors</code> argument. Neither package samples a posterior, though. A prior there adds its log density to the log-likelihood, and the fit maximizes the sum, so the estimates are posterior modes (maximum a posteriori, or MAP), and the standard errors still come from the curvature at the peak. The prior acts as a penalty, the way the ridge penalty acts as a <a href="Week13_HierarchicalModelsAndGAMs.html#ridge-prior">Normal prior</a>: it keeps a parameter the data say little about, such as a long range or a variance near zero, from running off to an extreme. For a full posterior, both packages can pass the same model to Stan through the <code>tmbstan</code> package (in <code>sdmTMB</code>, fit with <code>bayesian = TRUE</code> first).<a href="#fnref23">↩</a></p></li>
-<li id="fn24"><p><code>method = &quot;ML&quot;</code> makes <code>gls()</code> match the by-hand likelihood. Its default, REML, corrects the variance parameters for the regression coefficients having been estimated (the same correction <code>lmer()</code> makes); here it gives <span class="math inline">\(\hat\ell\)</span> = 5.3 km and a fire effect of 0.48. Compare models with different fixed effects by AIC only under ML. <code>corExp()</code> can be swapped for <code>corGaus()</code>, <code>corSpher()</code>, and others; <code>corMatern()</code> is not in <code>nlme</code> itself.<a href="#fnref24">↩</a></p></li>
-<li id="fn25"><p>A degree of longitude is about 85 km at Reno's latitude and a degree of latitude about 111 km, so distances computed from raw degrees are wrong in a direction-dependent way. With longitude/latitude data, project first: <code>sdmTMB::add_utm_columns()</code> does it in one step, or use <code>sf::st_transform()</code>.<a href="#fnref25">↩</a></p></li>
-<li id="fn26"><p>See the <code>DHARMa</code> vignette (Hartig, on CRAN). A scaled residual of 0.5 means the observation sits in the middle of its simulations; 0 or 1 means it is more extreme than all of them. The same calls work for counts, presence/absence, and any other family <code>sdmTMB</code> fits.<a href="#fnref26">↩</a></p></li>
-<li id="fn27"><p>The simulations keep the fitted field, which sits partly on top of the observations, so the observed values are closer to the predictions than fresh noise would be. Refitting M1 to six data sets simulated from the true model gave dispersion ratios of about 0.45 to 0.7, every one flagged, and the quantile test in the right panel flagged four of the six. The same happens with a Poisson field model. To check for overdispersion in a count model, compare Poisson and negative binomial (<code>nbinom2()</code>) fits by AIC instead.<a href="#fnref27">↩</a></p></li>
-<li id="fn28"><p>These variogram residuals come from <code>residuals(m1, type = &quot;mle-mvn&quot;)</code>, randomized quantile residuals on the Normal scale with the random field drawn from its estimated distribution, the choice <code>sdmTMB</code> recommends. They are the Normal-scale version of <code>DHARMa</code>'s scaled residuals.<a href="#fnref28">↩</a></p></li>
-<li id="fn29"><p>These are prediction errors, not the held-out log-likelihood <code>sdmTMB_cv()</code> also reports (<code>sum_loglik</code>). That score treats the field's value at a held-out plot as known: it scores each plot with a Normal density of SD <span class="math inline">\(\hat\sigma_e\)</span> around the prediction, leaving out the uncertainty in the predicted field. M0 has no field, so it loses almost nothing. M1's field takes up most of the variation, so its <span class="math inline">\(\hat\sigma_e\)</span> is small (0.42, vs. 0.72 for M0), and in the middle of a held-out block its predictions miss by far more than that. Under block folds the score is -358.3 for M1 and -243.9 for M0, which makes the spatial model look far worse although its RMSE is no higher. Adding the prediction variance from <code>predict(..., nsim = 500)</code> on each fold widens M1's predictive SD to about 0.67, and the scores become -240.9 and -243.3, in line with the RMSEs. Use <code>sum_loglik</code> to compare models without random fields; with them, use RMSE or compute the predictive density yourself.<a href="#fnref29">↩</a></p></li>
-<li id="fn30"><p>Roberts et al. (2017, <em>Ecography</em> 40: 913-929) review blocking strategies for spatial, temporal, and grouped data.<a href="#fnref30">↩</a></p></li>
-<li id="fn31"><p>The draws are of the expected log biomass in each cell. They leave out the plot-level noise <span class="math inline">\(\sigma_e\)</span>, so they answer &quot;what is typical here?&quot; and not &quot;what would one clipped quadrat weigh?&quot; To report biomass on its original scale, note that <span class="math inline">\(e^{\text{est}}\)</span> is the median; the mean is <span class="math inline">\(e^{\text{est} + \sigma^2/2}\)</span>, with <span class="math inline">\(\sigma^2\)</span> the variance left around the prediction.<a href="#fnref31">↩</a></p></li>
+<li id="fn1"><p><code>INLA</code> isn’t on CRAN. Install it with
+<code>install.packages("INLA", repos = c(getOption("repos"), INLA = "https://inla.r-inla-download.org/R/stable"), dep = TRUE)</code>.
+It is a large download, and it’s fine to skip it.<a href="#fnref1"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn2"><p>Tobler stated it in passing in a 1970 paper simulating
+urban growth around Detroit (<em>Economic Geography</em> 46: 234-240).
+Geographers have argued since about whether it deserves the word “law”
+(see the 2004 forum in <em>Annals of the Association of American
+Geographers</em>, vol. 94). Treat it as an empirical regularity that
+usually holds, not a guarantee; the <a href="#variogram">variogram</a>
+is one way to check it in a given data set.<a href="#fnref2"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn3"><p>Bolker gives spatial models only a few pages (section
+10.3), but the whole of his Chapter 10, on modeling variance, is about
+this idea. Random intercepts and slopes, AR(1) errors, and a spatial
+field are all ways of writing down the covariance matrix <span
+class="math inline">\(V\)</span>.<a href="#fnref3"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn4"><p>The log fails for plots with no cheatgrass, which real
+clipped-biomass data usually include. A Tweedie or delta (hurdle) family
+in <code>sdmTMB</code> handles exact zeros.<a href="#fnref4"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn5"><p>The script that generated the data is <a
+href="rcode/sim_Week14_cheatgrass.R">sim_Week14_cheatgrass.R</a>.<a
+href="#fnref5" class="footnote-back">↩︎</a></p></li>
+<li id="fn6"><p>The exact answer needs no simulation. If the errors have
+covariance <span class="math inline">\(V\)</span>, the least-squares
+estimate <span class="math inline">\(\hat\beta =
+(X^TX)^{-1}X^Ty\)</span> has covariance <span
+class="math inline">\((X^TX)^{-1}X^T V X (X^TX)^{-1}\)</span>, which
+reduces to the usual <span class="math inline">\(\sigma^2
+(X^TX)^{-1}\)</span> only when <span class="math inline">\(V = \sigma^2
+I\)</span>. With the true <span class="math inline">\(V\)</span> here
+the SE of the fire coefficient is 0.23.<a href="#fnref6"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn7"><p>The “semi” is the factor of ½, which puts the curve on
+the variance scale. If two residuals each have variance <span
+class="math inline">\(\sigma^2\)</span> and covariance <span
+class="math inline">\(C(d)\)</span>, then <span
+class="math inline">\(E[(e_i - e_j)^2] = 2\sigma^2 - 2C(d)\)</span>, so
+<span class="math inline">\(\gamma(d) = \sigma^2 - C(d)\)</span>: the
+variogram is the covariance function turned upside down, and it levels
+off at the variance itself (the sill) once <span
+class="math inline">\(C(d)\)</span> reaches zero. There are two reasons
+to work with differences rather than estimate <span
+class="math inline">\(C(d)\)</span> directly. A constant mean cancels in
+<span class="math inline">\(e_i - e_j\)</span>, so it needn’t be
+estimated first (with correlated data an estimated mean is imprecise,
+and it biases covariance estimates low). And the variogram stays defined
+for processes whose variance keeps growing as the area grows, such as a
+random walk across the landscape, as long as differences over a fixed
+distance are well behaved. Some sources call <span
+class="math inline">\(2\gamma(d)\)</span> the variogram and <span
+class="math inline">\(\gamma(d)\)</span> the semivariogram;
+<code>gstat</code> and this page call the plot of <span
+class="math inline">\(\gamma\)</span> the variogram.<a href="#fnref7"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn8"><p>A one-number summary of the same thing is Moran’s <span
+class="math inline">\(I\)</span>, a correlation between each residual
+and a distance-weighted average of its neighbors
+(<code>ape::Moran.I()</code>). It makes a quick test for “is there any
+spatial pattern?”, but it doesn’t say how far the pattern reaches, and a
+model needs to know.<a href="#fnref8"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn9"><p>For an interactive introduction to Gaussian processes,
+see <a
+href="https://distill.pub/2019/visual-exploration-gaussian-processes/">A
+Visual Exploration of Gaussian Processes</a> (Görtler, Kehlbeck, and
+Deussen 2019, <em>Distill</em>).<a href="#fnref9"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn10"><p>Last week’s amplitude <span
+class="math inline">\(\alpha\)</span> is this page’s <span
+class="math inline">\(\sigma_s\)</span>. Geostatistics arrived at the
+same model decades before machine learning named it a Gaussian process,
+which is why the vocabulary (nugget, sill, range, kriging) is
+different.<a href="#fnref10" class="footnote-back">↩︎</a></p></li>
+<li id="fn11"><p>Older geostatistics fit the curve to the variogram
+points by least squares and then predicted in a second step. Maximum
+likelihood fits the coefficients and the covariance parameters together
+and gives standard errors for all of them.<a href="#fnref11"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn12"><p>To factor <span class="math inline">\(V\)</span> here
+means a Cholesky decomposition, <span class="math inline">\(V =
+LL^T\)</span> with <span class="math inline">\(L\)</span> lower
+triangular. It gives everything the multivariate Normal likelihood needs
+without ever forming <span class="math inline">\(V^{-1}\)</span>: <span
+class="math inline">\(\log|V| = 2\sum_i \log L_{ii}\)</span>, and for
+the residual vector <span class="math inline">\(\mathbf{r} = \mathbf{y}
+- X\boldsymbol\beta\)</span>, solving <span
+class="math inline">\(L\mathbf{z} = \mathbf{r}\)</span> for <span
+class="math inline">\(\mathbf{z}\)</span> (one row at a time, from the
+top) gives <span class="math inline">\(\mathbf{r}^T V^{-1}\mathbf{r} =
+\mathbf{z}^T\mathbf{z}\)</span>.<a href="#fnref12"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn13"><p>This is called the SPDE approach, because the link
+between the Matérn covariance and a sparse <span
+class="math inline">\(Q\)</span> comes from a stochastic partial
+differential equation whose solutions are Matérn fields (Lindgren et
+al. 2011, <em>J. R. Stat. Soc. B</em> 73: 423-498). You can use it
+without the equation. An AR(1) series has the same property in one
+dimension: its covariance matrix <span
+class="math inline">\(\phi^{|s-t|}\)</span> is full, but its precision
+matrix is tridiagonal, since each year is tied directly only to the
+years before and after.<a href="#fnref13"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn14"><p>An HSGP (Solin and Särkkä 2020, <em>Stat. Comput.</em>
+30: 419-446; Riutort-Mayol et al. 2023, <em>Stat. Comput.</em> 33: 17)
+writes the field as a sum of sine-shaped basis functions on a box around
+the data, with weights whose prior variances come from the kernel. The
+GP becomes a linear model with a prior on its weights, much like a
+penalized spline. In <code>brms</code>,
+<code>gp(x_km, y_km, k = 20)</code> uses it, with <code>k</code> setting
+the number of basis functions; without <code>k</code>, <code>gp()</code>
+fits the exact GP. It works best with one to three coordinates.
+<code>mgcv</code>’s <code>bs = "gp"</code> smooth is also a reduced-rank
+approximation. Other fast methods, such as nearest-neighbor GPs (the
+<code>spNNGP</code> package), make the precision matrix sparse without a
+basis expansion.<a href="#fnref14" class="footnote-back">↩︎</a></p></li>
+<li id="fn15"><p>Other packages fit it too. <code>nlme::gls()</code>
+takes a spatial correlation structure the way it took AR(1) on the <a
+href="Week12_MixedModels.html#ar1">Week 12 page</a>; see the <a
+href="#bonus-gls">bonus section</a> below. It handles Normal responses
+only and slows down past a few hundred locations.
+<code>spmodel::splm()</code> has <code>lm()</code>-style syntax,
+<code>splm(log_biomass ~ burned + elev_km, data = cg, spcov_type = "exponential", xcoord = x_km, ycoord = y_km)</code>,
+with built-in prediction and approximations for large data sets; with
+<code>estmethod = "ml"</code> (its default is REML) it matches the
+by-hand fit’s log-likelihood. All of these are for point data, measured
+at locations. Areal data, summarized over polygons such as counties or
+watersheds, usually get conditional or simultaneous autoregressive (CAR
+or SAR) models, in which neighbors are defined by shared borders rather
+than distance: <code>spdep</code> and <code>spatialreg</code>,
+<code>spmodel::spautor()</code>, or a <code>car()</code> term in
+<code>brms</code>.<a href="#fnref15"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn16"><p>Swap <code>exp()</code> for <code>mat()</code> to fit a
+Matérn with the smoothness estimated, or <code>gau()</code> for the
+squared exponential. Like our <code>optim()</code> fit,
+<code>glmmTMB</code> builds the dense matrix, so it slows down past a
+thousand or so locations.<a href="#fnref16"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn17"><p>It has smoothness <span class="math inline">\(\nu =
+1\)</span>, against <span class="math inline">\(1/2\)</span> for the
+exponential; see the <a href="#bonus-matern">Matérn bonus</a>.<a
+href="#fnref17" class="footnote-back">↩︎</a></p></li>
+<li id="fn18"><p>Barrier meshes come from the companion package
+<code>sdmTMBextra</code> (<code>add_barrier_mesh()</code>, which takes
+the mesh and an <code>sf</code> polygon of the barrier; load
+<code>sdmTMBextra</code> after <code>sdmTMB</code>). They use the
+barrier model of Bakka et al. (2019, <em>Spatial Statistics</em>), also
+available in <code>R-INLA</code>: triangles inside the barrier get a
+much shorter range, so correlation has to travel around it rather than
+across.<a href="#fnref18" class="footnote-back">↩︎</a></p></li>
+<li id="fn19"><p>This is the spatial confounding from <a
+href="#gp-space">section 3</a>. It affects every model on this page to
+some degree (compare the elevation SEs from <code>lm()</code> and the
+field models), and no choice of package removes it. Adding a penalty on
+the planes (<code>select = TRUE</code> in <code>gam()</code>) helps only
+a little here.<a href="#fnref19" class="footnote-back">↩︎</a></p></li>
+<li id="fn20"><p>Miller, Glennie, and Seaton (2020, <em>J. Agric. Biol.
+Environ. Stat.</em> 25: 1-16) show that the mesh-based random field can
+itself be fit as an <code>mgcv</code> smooth with a custom penalty.<a
+href="#fnref20" class="footnote-back">↩︎</a></p></li>
+<li id="fn21"><p>INLA stands for integrated nested Laplace approximation
+(Rue, Martino, and Chopin 2009, <em>J. R. Stat. Soc. B</em> 71:
+319-392). It applies to models whose unobserved layer is Gaussian, which
+covers every model on this page.<a href="#fnref21"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn22"><p><code>inlabru</code> builds the projection matrix
+<code>A</code> from <a href="#mesh">section 4</a> and the rest of INLA’s
+input for you. Many older tutorials call <code>inla()</code> directly,
+building <code>A</code> with <code>inla.spde.make.A()</code> and
+bundling it with the data in an <code>inla.stack()</code>; for this
+model the estimates are identical. <code>inlabru</code> also fits
+predictors that are nonlinear in the parameters and point-process models
+of species locations.<a href="#fnref22"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn23"><p>Fuglstad et al. (2019, <em>J. Am. Stat. Assoc.</em>
+114: 445-452). The prior shrinks the field toward a simpler model (a
+long range and a small variance), so a field has to be supported by the
+data to appear. <code>sdmTMB</code> accepts the same priors through
+<code>sdmTMBpriors()</code> and <code>pc_matern()</code>, and
+<code>glmmTMB</code> has a <code>priors</code> argument. Neither package
+samples a posterior, though. A prior there adds its log density to the
+log-likelihood, and the fit maximizes the sum, so the estimates are
+posterior modes (maximum a posteriori, or MAP), and the standard errors
+still come from the curvature at the peak. The prior acts as a penalty,
+the way the ridge penalty acts as a <a
+href="Week13_HierarchicalModelsAndGAMs.html#ridge-prior">Normal
+prior</a>: it keeps a parameter the data say little about, such as a
+long range or a variance near zero, from running off to an extreme. For
+a full posterior, both packages can pass the same model to Stan through
+the <code>tmbstan</code> package (in <code>sdmTMB</code>, fit with
+<code>bayesian = TRUE</code> first).<a href="#fnref23"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn24"><p><code>method = "ML"</code> makes <code>gls()</code>
+match the by-hand likelihood. Its default, REML, corrects the variance
+parameters for the regression coefficients having been estimated (the
+same correction <code>lmer()</code> makes); here it gives <span
+class="math inline">\(\hat\ell\)</span> = 5.3 km and a fire effect of
+0.48. Compare models with different fixed effects by AIC only under ML.
+<code>corExp()</code> can be swapped for <code>corGaus()</code>,
+<code>corSpher()</code>, and others; <code>corMatern()</code> is not in
+<code>nlme</code> itself.<a href="#fnref24"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn25"><p>A degree of longitude is about 85 km at Reno’s latitude
+and a degree of latitude about 111 km, so distances computed from raw
+degrees are wrong in a direction-dependent way. With longitude/latitude
+data, project first: <code>sdmTMB::add_utm_columns()</code> does it in
+one step, or use <code>sf::st_transform()</code>.<a href="#fnref25"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn26"><p>See the <code>DHARMa</code> vignette (Hartig, on CRAN).
+A scaled residual of 0.5 means the observation sits in the middle of its
+simulations; 0 or 1 means it is more extreme than all of them. The same
+calls work for counts, presence/absence, and any other family
+<code>sdmTMB</code> fits.<a href="#fnref26"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn27"><p>The simulations keep the fitted field, which sits
+partly on top of the observations, so the observed values are closer to
+the predictions than fresh noise would be. Refitting M1 to six data sets
+simulated from the true model gave dispersion ratios of about 0.45 to
+0.7, every one flagged, and the quantile test in the right panel flagged
+four of the six. The same happens with a Poisson field model. To check
+for overdispersion in a count model, compare Poisson and negative
+binomial (<code>nbinom2()</code>) fits by AIC instead.<a href="#fnref27"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn28"><p>These variogram residuals come from
+<code>residuals(m1, type = "mle-mvn")</code>, randomized quantile
+residuals on the Normal scale with the random field drawn from its
+estimated distribution, the choice <code>sdmTMB</code> recommends. They
+are the Normal-scale version of <code>DHARMa</code>’s scaled
+residuals.<a href="#fnref28" class="footnote-back">↩︎</a></p></li>
+<li id="fn29"><p>These are prediction errors, not the held-out
+log-likelihood <code>sdmTMB_cv()</code> also reports
+(<code>sum_loglik</code>). That score treats the field’s value at a
+held-out plot as known: it scores each plot with a Normal density of SD
+<span class="math inline">\(\hat\sigma_e\)</span> around the prediction,
+leaving out the uncertainty in the predicted field. M0 has no field, so
+it loses almost nothing. M1’s field takes up most of the variation, so
+its <span class="math inline">\(\hat\sigma_e\)</span> is small (0.42,
+vs. 0.72 for M0), and in the middle of a held-out block its predictions
+miss by far more than that. Under block folds the score is -358.3 for M1
+and -243.9 for M0, which makes the spatial model look far worse although
+its RMSE is no higher. Adding the prediction variance from
+<code>predict(..., nsim = 500)</code> on each fold widens M1’s
+predictive SD to about 0.67, and the scores become -240.9 and -243.3, in
+line with the RMSEs. Use <code>sum_loglik</code> to compare models
+without random fields; with them, use RMSE or compute the predictive
+density yourself.<a href="#fnref29" class="footnote-back">↩︎</a></p></li>
+<li id="fn30"><p>Roberts et al. (2017, <em>Ecography</em> 40: 913-929)
+review blocking strategies for spatial, temporal, and grouped data.<a
+href="#fnref30" class="footnote-back">↩︎</a></p></li>
+<li id="fn31"><p>The draws are of the expected log biomass in each cell.
+They leave out the plot-level noise <span
+class="math inline">\(\sigma_e\)</span>, so they answer “what is typical
+here?” and not “what would one clipped quadrat weigh?” To report biomass
+on its original scale, note that <span
+class="math inline">\(e^{\text{est}}\)</span> is the median; the mean is
+<span class="math inline">\(e^{\text{est} + \sigma^2/2}\)</span>, with
+<span class="math inline">\(\sigma^2\)</span> the variance left around
+the prediction.<a href="#fnref31" class="footnote-back">↩︎</a></p></li>
 </ol>
 </div>
 

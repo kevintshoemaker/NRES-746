@@ -19,6 +19,7 @@ widget <- function(file) htmltools::includeHTML(file.path("widgets", file))
 f1 <- function(v) formatC(round(v, 1) + 0, format = "f", digits = 1)
 f2 <- function(v) formatC(round(v, 2) + 0, format = "f", digits = 2)
 f3 <- function(v) formatC(round(v, 3) + 0, format = "f", digits = 3)
+source("rcode/md_table.R")
 ```
 
 ```{r helpers, echo=FALSE}
@@ -733,10 +734,24 @@ part of the field gets counted as plot-level noise.
 
 Each package has its own names for the same parameters:
 
-| | $\sigma_s$ | reach of correlation | $\sigma_e$ |
-|:------------|:--------------------|:--------------------|:--------------------|
-| `glmmTMB` `exp()` | `Std.Dev.` of the `all` group in `VarCorr()` | $\ell$: `exp(getME(fit, "theta"))[2]` | `sigma(fit)` |
-| `sdmTMB` | `Spatial SD` (`sigma_O`) | `Matérn range` (about $2\ell$) | `Dispersion parameter` (`phi`) |
+```{r package-output-table, echo=FALSE}
+tibble::tribble(
+  ~" ",
+  ~r"($\sigma_s$)",
+  ~"reach of correlation",
+  ~r"($\sigma_e$)",
+
+  "`glmmTMB` `exp()`",
+  "`Std.Dev.` of the `all` group in `VarCorr()`",
+  r"($\ell$: `exp(getME(fit, "theta"))[2]`)",
+  "`sigma(fit)`",
+
+  "`sdmTMB`",
+  "`Spatial SD` (`sigma_O`)",
+  r"(`Matérn range` (about $2\ell$))",
+  "`Dispersion parameter` (`phi`)"
+) |> md_table(widths = c(12, 20, 20, 20))
+```
 
 Which to use?
 
@@ -846,12 +861,29 @@ Agric. Biol. Environ. Stat.* 25: 1-16) show that the mesh-based random
 field can itself be fit as an `mgcv` smooth with a custom penalty.]
 Some things do favor one or the other:
 
-| Situation | Leans toward | Why |
-|:-------------------------------|:---------------|:--------------------------------------------|
-| Space is a nuisance: you want valid SEs for covariates and a rough map of what's left | GAM smooth | one extra term in `gam()`; nothing to build or tune beyond `k` |
-| You want the scale of dependence itself: how far does similarity reach, how much variance is spatial | random field | $\ell$ and $\sigma_s$ are parameters with standard errors; a smooth has only an edf (in `bs = "gp"` the range is fixed in advance, not estimated) |
-| Prediction away from the data, with honest uncertainty | random field | the field returns to zero and its SE to $\sigma_s$ beyond the range; a thin plate spline keeps extending its last tilt |
-| A field that changes through time (annual surveys, tracking a range shift) | random field | `sdmTMB` and `R-INLA` have spatiotemporal fields (independent, random walk, AR(1)) built in |
+```{r which-approach-table-1, echo=FALSE}
+tibble::tribble(
+  ~"Situation",
+  ~"Leans toward",
+  ~"Why",
+
+  "Space is a nuisance: you want valid SEs for covariates and a rough map of what's left",
+  "GAM smooth",
+  "one extra term in `gam()`; nothing to build or tune beyond `k`",
+
+  "You want the scale of dependence itself: how far does similarity reach, how much variance is spatial",
+  "random field",
+  r"($\ell$ and $\sigma_s$ are parameters with standard errors; a smooth has only an edf (in `bs = "gp"` the range is fixed in advance, not estimated))",
+
+  "Prediction away from the data, with honest uncertainty",
+  "random field",
+  r"(the field returns to zero and its SE to $\sigma_s$ beyond the range; a thin plate spline keeps extending its last tilt)",
+
+  "A field that changes through time (annual surveys, tracking a range shift)",
+  "random field",
+  "`sdmTMB` and `R-INLA` have spatiotemporal fields (independent, random walk, AR(1)) built in"
+) |> md_table(widths = c(31, 15, 44))
+```
 
 The [bonus section](#bonus-which) has more cases (other smooths in the
 model, patchy fields, a covariate that is smooth in space, very large
@@ -909,14 +941,37 @@ $\hat\sigma_s$ if you guessed right?
 More situations that favor one approach or the other, beyond those in
 [section 6](#gam-space):
 
-| Situation | Leans toward | Why |
-|:-------------------------------|:---------------|:--------------------------------------------|
-| The model already has other smooths (season, depth, a nonlinear covariate) | GAM smooth | everything in one `mgcv` formula; `te()` and `by =` for surfaces that change with a covariate |
-| Fine-scale, patchy variation relative to plot spacing | random field | exponential and Matérn fields are rough; a smooth with moderate `k` captures broad trends and can leave short-range correlation in the residuals |
-| A covariate of interest is itself smooth in space | random field, with care | a mean-zero field with finite range competes less for broad gradients; check how the coefficient moves either way |
-| Tens of thousands of locations or more | either | `mgcv::bam()` or a mesh; not a dense covariance matrix |
-| Coastlines, lakes, and other barriers | either, specialized | soap film smooths in `mgcv`; barrier models in `R-INLA` and `sdmTMB` |
-| Bayesian inference with informative priors | random field in `R-INLA`, or either in `brms` | `brms` takes `s()` and `gp()` terms; MCMC with a Gaussian process is slow beyond a few hundred points |
+```{r which-approach-table-2, echo=FALSE}
+tibble::tribble(
+  ~"Situation",
+  ~"Leans toward",
+  ~"Why",
+
+  "The model already has other smooths (season, depth, a nonlinear covariate)",
+  "GAM smooth",
+  "everything in one `mgcv` formula; `te()` and `by =` for surfaces that change with a covariate",
+
+  "Fine-scale, patchy variation relative to plot spacing",
+  "random field",
+  "exponential and Matérn fields are rough; a smooth with moderate `k` captures broad trends and can leave short-range correlation in the residuals",
+
+  "A covariate of interest is itself smooth in space",
+  "random field, with care",
+  "a mean-zero field with finite range competes less for broad gradients; check how the coefficient moves either way",
+
+  "Tens of thousands of locations or more",
+  "either",
+  "`mgcv::bam()` or a mesh; not a dense covariance matrix",
+
+  "Coastlines, lakes, and other barriers",
+  "either, specialized",
+  "soap film smooths in `mgcv`; barrier models in `R-INLA` and `sdmTMB`",
+
+  "Bayesian inference with informative priors",
+  "random field in `R-INLA`, or either in `brms`",
+  "`brms` takes `s()` and `gp()` terms; MCMC with a Gaussian process is slow beyond a few hundred points"
+) |> md_table(widths = c(31, 15, 44))
+```
 
 ## Bonus: the Matérn family {#bonus-matern}
 

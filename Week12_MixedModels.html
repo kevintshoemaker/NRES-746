@@ -14,6 +14,7 @@
 
 <title>Week 12: Autocorrelation and Mixed Models</title>
 
+<script src="site_libs/header-attrs-2.29/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/flatly.min.css" rel="stylesheet" />
@@ -619,25 +620,48 @@ div.tocify {
 
 
 
-<h1 class="title toc-ignore">Week 12: Autocorrelation and Mixed Models</h1>
+<h1 class="title toc-ignore">Week 12: Autocorrelation and Mixed
+Models</h1>
 <h4 class="author">NRES 746</h4>
-<h4 class="date">Nov. 9-10, 2026</h4>
+<h4 class="date">Nov. 9-10, 2026</h4>
 
 </div>
 
 
 <p><a href="#ai-use">How this page was made</a></p>
-<p>R code from this page is also in the <a href="lecture_notes/CODE_Week12_MixedModels.R">companion script</a>. Packages: <code>mvtnorm</code>, <code>lme4</code>, <code>nlme</code>, <code>glmmTMB</code>. The reference handout <a href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf"><em>Mixed models in R: nlme, lme4, and glmmTMB</em></a> compares the three mixed-model packages' syntax and says when to use each; <a href="lecture_notes/NOTES_Reference_BayesianMixedModelSyntax.pdf"><em>Bayesian mixed models in R: brms and rstanarm</em></a> does the same for the Bayesian packages.</p>
-<p>This material follows Bolker, <em>Ecological Models and Data in R</em>, Chapter 10, sections 10.3-10.6 (pp. 423-441).</p>
+<p>R code from this page is also in the <a
+href="lecture_notes/CODE_Week12_MixedModels.R">companion script</a>.
+Packages: <code>mvtnorm</code>, <code>lme4</code>, <code>nlme</code>,
+<code>glmmTMB</code>. The reference handout <a
+href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf"><em>Mixed
+models in R: nlme, lme4, and glmmTMB</em></a> compares the three
+mixed-model packages’ syntax and says when to use each; <a
+href="lecture_notes/NOTES_Reference_BayesianMixedModelSyntax.pdf"><em>Bayesian
+mixed models in R: brms and rstanarm</em></a> does the same for the
+Bayesian packages.</p>
+<p>This material follows Bolker, <em>Ecological Models and Data in
+R</em>, Chapter 10, sections 10.3-10.6 (pp. 423-441).</p>
 <div id="mixed-models-r" class="section level1">
 <h1>Autocorrelation and mixed models in R</h1>
-<p>A model for a set of observations has two parts: a mean vector, the expected value of each observation (<span class="math inline">\(X\boldsymbol\beta\)</span> in the <a href="Week11_LinearModelsAndVariance.html#linear-algebra">matrix form of a linear model</a>), and a variance-covariance matrix <span class="math inline">\(V\)</span>. Models earlier in the course focused entirely on the mean vector, describing the expected value of each response as a function (possibly nonlinear) of one or more covariates. <span class="math inline">\(V\)</span> was trivial: a diagonal matrix of observation-level variances, which can depend on the expected value of each observation, as in Poisson and gamma regression.</p>
+<p>A model for a set of observations has two parts: a mean vector, the
+expected value of each observation (<span
+class="math inline">\(X\boldsymbol\beta\)</span> in the <a
+href="Week11_LinearModelsAndVariance.html#linear-algebra">matrix form of
+a linear model</a>), and a variance-covariance matrix <span
+class="math inline">\(V\)</span>. Models earlier in the course focused
+entirely on the mean vector, describing the expected value of each
+response as a function (possibly nonlinear) of one or more covariates.
+<span class="math inline">\(V\)</span> was trivial: a diagonal matrix of
+observation-level variances, which can depend on the expected value of
+each observation, as in Poisson and gamma regression.</p>
 <table>
 <thead>
 <tr class="header">
 <th align="left">Model</th>
-<th align="left">Variance of observation <span class="math inline">\(i\)</span></th>
-<th align="left">Covariance of <span class="math inline">\(i\)</span> and <span class="math inline">\(j\)</span></th>
+<th align="left">Variance of observation <span
+class="math inline">\(i\)</span></th>
+<th align="left">Covariance of <span class="math inline">\(i\)</span>
+and <span class="math inline">\(j\)</span></th>
 </tr>
 </thead>
 <tbody>
@@ -653,23 +677,68 @@ div.tocify {
 </tr>
 <tr class="odd">
 <td align="left">Negative binomial</td>
-<td align="left"><span class="math inline">\(\mu_i + \mu_i^2/k\)</span></td>
+<td align="left"><span class="math inline">\(\mu_i +
+\mu_i^2/k\)</span></td>
 <td align="left">0</td>
 </tr>
 <tr class="even">
-<td align="left">Gamma (Bolker's form)</td>
-<td align="left"><span class="math inline">\(\mu_i^2/\text{shape}\)</span></td>
+<td align="left">Gamma (Bolker’s form)</td>
+<td align="left"><span
+class="math inline">\(\mu_i^2/\text{shape}\)</span></td>
 <td align="left">0</td>
 </tr>
 </tbody>
 </table>
-<p>Assuming independence sets every off-diagonal element of <span class="math inline">\(V\)</span> to zero, which is what let us treat each observation separately and add up the log-likelihoods. With correlated observations we have no choice but to embrace the variance-covariance matrix!</p>
-<p>You may be wondering: why so much attention to the multivariate normal, when much of the course has been about alternatives to the normal for the error process? First, just as every scalar random variable has a mean and a variance, every random vector has a mean vector and a variance-covariance matrix. Using <span class="math inline">\(V\)</span> to describe correlations doesn't by itself mean the response is multivariate normal. Second, and more important, the multivariate normal is the only practical, easy-to-use distribution in which you can write down any valid <span class="math inline">\(V\)</span> directly. GLMMs get around this by modeling the correlations among observations with a latent (unobserved) normal distribution on the link scale (e.g., the log scale), then modeling the response with one of the univariate non-normal distributions from earlier in the course. Once we condition on the latent layer, which accounts for sources of non-independence like repeated measures, blocking, and temporal autocorrelation, the observations are assumed to be independent (see the <a href="#glmm-by-hand">Poisson GLMM bonus</a>).</p>
-<p>Here we start by modeling data that is correlated through time. Then we walk through some reasons why structured-variance models are harder to fit than the independent models from earlier in the course (oh, if it were only as simple as summing up log-likelihoods across all observations!!). Then we will fit random intercept and random slope models with some popular R packages, checking them against hand-written likelihood functions where we can (it's not always possible!).</p>
-<p>As we saw last time, when observations aren't independent, the noise part (multivariate normal is by far the most common distribution for correlated errors) is described with a structured covariance matrix <span class="math inline">\(V\)</span> (see <a href="Week11_LinearModelsAndVariance.html#variance">modeling variance</a>).</p>
-<p>We saw last week that a standard <a href="Week11_LinearModelsAndVariance.html#random-intercept">random intercept model</a> makes <span class="math inline">\(V\)</span> block-diagonal: observations in the same group are correlated (share a non-zero covariance), while other observations are independent.</p>
-<p>The next two things we'll look at are (1) correlation that fades away with time (autoregressive models), and (2) discrete/categorical groups that differ in both their mean response (intercept) and the effect of a predictor (i.e., how much do groups differ in <em>how they respond</em> to the predictor?). These are often called 'random slope' models.</p>
-<p>We'll continue using the simulated pinyon ring widths from <a href="Week11_LinearModelsAndVariance.html#lm-likelihood">week 11</a>: 5 trees in each of 4 stands, 1996-2020, averaged into one chronology per stand.</p>
+<p>Assuming independence sets every off-diagonal element of <span
+class="math inline">\(V\)</span> to zero, which is what let us treat
+each observation separately and add up the log-likelihoods. With
+correlated observations we have no choice but to embrace the
+variance-covariance matrix!</p>
+<p>You may be wondering: why so much attention to the multivariate
+normal, when much of the course has been about alternatives to the
+normal for the error process? First, just as every scalar random
+variable has a mean and a variance, every random vector has a mean
+vector and a variance-covariance matrix. Using <span
+class="math inline">\(V\)</span> to describe correlations doesn’t by
+itself mean the response is multivariate normal. Second, and more
+important, the multivariate normal is the only practical, easy-to-use
+distribution in which you can write down any valid <span
+class="math inline">\(V\)</span> directly. GLMMs get around this by
+modeling the correlations among observations with a latent (unobserved)
+normal distribution on the link scale (e.g., the log scale), then
+modeling the response with one of the univariate non-normal
+distributions from earlier in the course. Once we condition on the
+latent layer, which accounts for sources of non-independence like
+repeated measures, blocking, and temporal autocorrelation, the
+observations are assumed to be independent (see the <a
+href="#glmm-by-hand">Poisson GLMM bonus</a>).</p>
+<p>Here we start by modeling data that is correlated through time. Then
+we walk through some reasons why structured-variance models are harder
+to fit than the independent models from earlier in the course (oh, if it
+were only as simple as summing up log-likelihoods across all
+observations!!). Then we will fit random intercept and random slope
+models with some popular R packages, checking them against hand-written
+likelihood functions where we can (it’s not always possible!).</p>
+<p>As we saw last time, when observations aren’t independent, the noise
+part (multivariate normal is by far the most common distribution for
+correlated errors) is described with a structured covariance matrix
+<span class="math inline">\(V\)</span> (see <a
+href="Week11_LinearModelsAndVariance.html#variance">modeling
+variance</a>).</p>
+<p>We saw last week that a standard <a
+href="Week11_LinearModelsAndVariance.html#random-intercept">random
+intercept model</a> makes <span class="math inline">\(V\)</span>
+block-diagonal: observations in the same group are correlated (share a
+non-zero covariance), while other observations are independent.</p>
+<p>The next two things we’ll look at are (1) correlation that fades away
+with time (autoregressive models), and (2) discrete/categorical groups
+that differ in both their mean response (intercept) and the effect of a
+predictor (i.e., how much do groups differ in <em>how they respond</em>
+to the predictor?). These are often called ‘random slope’ models.</p>
+<p>We’ll continue using the simulated pinyon ring widths from <a
+href="Week11_LinearModelsAndVariance.html#lm-likelihood">week 11</a>: 5
+trees in each of 4 stands, 1996-2020, averaged into one chronology per
+stand.</p>
 <pre class="r"><code># pinyon ring widths (mm): 4 stands x 5 trees x 25 years; simulated
 library(mvtnorm)
 set.seed(21)
@@ -697,8 +766,11 @@ chron$stand &lt;- factor(chron$stand)
 tree_means &lt;- aggregate(width ~ stand + tree_id, data = rings, FUN = mean)</code></pre>
 <div id="ar1" class="section level2">
 <h2>1. Autocorrelation: AR(1)</h2>
-<p>Let's take this chronology over 25 years (from stand A) and ask: is growth declining linearly over time, after accounting for precipitation?</p>
-<p>If we regress ring width on precipitation and year, and look at the residuals:</p>
+<p>Let’s take this chronology over 25 years (from stand A) and ask: is
+growth declining linearly over time, after accounting for
+precipitation?</p>
+<p>If we regress ring width on precipitation and year, and look at the
+residuals:</p>
 <pre class="r"><code>chron_a &lt;- chron[chron$stand == &quot;A&quot;, ]
 chron_a$year_c &lt;- chron_a$year - 2008          # centered year: 0 = 2008
 fit_lm_a &lt;- lm(width ~ precip + year_c, data = chron_a)
@@ -719,8 +791,17 @@ abline(h = 0, lty = 2)
 acf(resid(fit_lm_a), lag.max = 10, main = &quot;&quot;)
 title(&quot;Autocorrelation of the residuals&quot;, line = 0.8)</code></pre>
 <p><img src="Week12_MixedModels_files/figure-html/ar1-resid-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>The <code>acf()</code> panel shows the correlation between residuals <span class="math inline">\(k\)</span> years apart. The lag-1 value, 0.33, falls inside the dashed bounds, so (surprisingly) this plot can't rule out independence even though we KNOW there is fairly strong autocorrelation (we simulated it that way). With 25 years the bounds are wide (<span class="math inline">\(\pm 1.96/\sqrt{25} \approx \pm 0.39\)</span>), and a series this short often hides autocorrelation that's really there.</p>
-<p>Other evidence helps. For example, the correlation decays down to zero- a classic sign of serially correlated errors. Also, lag-1 residual correlation is positive in all four stands:</p>
+<p>The <code>acf()</code> panel shows the correlation between residuals
+<span class="math inline">\(k\)</span> years apart. The lag-1 value,
+0.33, falls inside the dashed bounds, so (surprisingly) this plot can’t
+rule out independence even though we KNOW there is fairly strong
+autocorrelation (we simulated it that way). With 25 years the bounds are
+wide (<span class="math inline">\(\pm 1.96/\sqrt{25} \approx \pm
+0.39\)</span>), and a series this short often hides autocorrelation
+that’s really there.</p>
+<p>Other evidence helps. For example, the correlation decays down to
+zero- a classic sign of serially correlated errors. Also, lag-1 residual
+correlation is positive in all four stands:</p>
 <pre class="r"><code>lag1 &lt;- function(dat) {
   dat$year_c &lt;- dat$year - 2008
   acf(resid(lm(width ~ precip + year_c, data = dat)), plot = FALSE)$acf[2]
@@ -728,18 +809,54 @@ title(&quot;Autocorrelation of the residuals&quot;, line = 0.8)</code></pre>
 round(sapply(split(chron, chron$stand), lag1), 2)</code></pre>
 <pre><code>##    A    B    C    D 
 ## 0.33 0.33 0.48 0.41</code></pre>
-<p>and it's realistic just based on common sense: unmeasured conditions that last more than a year (deep soil moisture, a multi-year insect outbreak) can push growth up or down for several years in a row. Stored carbohydrates and needles that live several years also let a good growth year bleed into the next, though that's memory in the response itself, which calls for a slightly different model (see <a href="#lagged-response">AR errors or a lagged response?</a>).</p>
-<p>The simplest model for temporally correlated errors is the <strong>first-order autoregressive</strong> model, AR(1): each year's total &quot;error&quot; is a fraction <span class="math inline">\(\phi\)</span> of last year's plus new noise (often called an 'innovation'),</p>
-<p><span class="math display">\[\eta_t = \phi\,\eta_{t-1} + \varepsilon_t, \qquad \varepsilon_t \sim \text{Normal}(0, \sigma_e^2), \qquad |\phi| &lt; 1\]</span></p>
-<p>Here <span class="math inline">\(\eta_t\)</span> is the autocorrelated error and <span class="math inline">\(\varepsilon_t\)</span> is independent noise. We write the AR(1) coefficient as <span class="math inline">\(\phi\)</span>, as most time-series texts do (<code>nlme</code> calls it <code>Phi</code>), and keep <span class="math inline">\(\rho\)</span> for correlations in general. (Earlier versions of these pages wrote it as <span class="math inline">\(\rho\)</span>.)</p>
-<p>Taking variances of both sides, with <span class="math inline">\(\eta_{t-1}\)</span> and <span class="math inline">\(\varepsilon_t\)</span> independent and <span class="math inline">\(\text{Var}(\eta_t) = \text{Var}(\eta_{t-1})\)</span> (a stationary series):</p>
-<p><span class="math display">\[\text{Var}(\eta_t) = \phi^2\text{Var}(\eta_t) + \sigma_e^2
+<p>and it’s realistic just based on common sense: unmeasured conditions
+that last more than a year (deep soil moisture, a multi-year insect
+outbreak) can push growth up or down for several years in a row. Stored
+carbohydrates and needles that live several years also let a good growth
+year bleed into the next, though that’s memory in the response itself,
+which calls for a slightly different model (see <a
+href="#lagged-response">AR errors or a lagged response?</a>).</p>
+<p>The simplest model for temporally correlated errors is the
+<strong>first-order autoregressive</strong> model, AR(1): each year’s
+total “error” is a fraction <span class="math inline">\(\phi\)</span> of
+last year’s plus new noise (often called an ‘innovation’),</p>
+<p><span class="math display">\[\eta_t = \phi\,\eta_{t-1} +
+\varepsilon_t, \qquad \varepsilon_t \sim \text{Normal}(0, \sigma_e^2),
+\qquad |\phi| &lt; 1\]</span></p>
+<p>Here <span class="math inline">\(\eta_t\)</span> is the
+autocorrelated error and <span
+class="math inline">\(\varepsilon_t\)</span> is independent noise. We
+write the AR(1) coefficient as <span
+class="math inline">\(\phi\)</span>, as most time-series texts do
+(<code>nlme</code> calls it <code>Phi</code>), and keep <span
+class="math inline">\(\rho\)</span> for correlations in general.
+(Earlier versions of these pages wrote it as <span
+class="math inline">\(\rho\)</span>.)</p>
+<p>Taking variances of both sides, with <span
+class="math inline">\(\eta_{t-1}\)</span> and <span
+class="math inline">\(\varepsilon_t\)</span> independent and <span
+class="math inline">\(\text{Var}(\eta_t) =
+\text{Var}(\eta_{t-1})\)</span> (a stationary series):</p>
+<p><span class="math display">\[\text{Var}(\eta_t) =
+\phi^2\text{Var}(\eta_t) + \sigma_e^2
 \quad\Longrightarrow\quad
 \text{Var}(\eta_t) = \frac{\sigma_e^2}{1 - \phi^2}\]</span></p>
-<p>and the correlation between deviations <span class="math inline">\(k\)</span> steps apart is <span class="math inline">\(\phi^k\)</span> (Bolker eq. 10.3.7). So the covariance between years <span class="math inline">\(s\)</span> and <span class="math inline">\(t\)</span> is</p>
-<p><span class="math display">\[V_{st} = \frac{\sigma_e^2}{1 - \phi^2}\,\phi^{|s - t|}\]</span></p>
-<p>The variance of an observation in a time series is this total variance, not the innovation variance <span class="math inline">\(\sigma_e^2\)</span>: it includes a part carried over from earlier time steps. And unlike the block-diagonal <span class="math inline">\(V\)</span> of the random intercept, every covariance within a series is nonzero, decaying geometrically (a discrete exponential decay) as the lag grows.</p>
-<p>The <code>abs(row(M) - col(M))</code> trick from Bolker (p. 427) builds the matrix of lags:</p>
+<p>and the correlation between deviations <span
+class="math inline">\(k\)</span> steps apart is <span
+class="math inline">\(\phi^k\)</span> (Bolker eq. 10.3.7). So the
+covariance between years <span class="math inline">\(s\)</span> and
+<span class="math inline">\(t\)</span> is</p>
+<p><span class="math display">\[V_{st} = \frac{\sigma_e^2}{1 -
+\phi^2}\,\phi^{|s - t|}\]</span></p>
+<p>The variance of an observation in a time series is this total
+variance, not the innovation variance <span
+class="math inline">\(\sigma_e^2\)</span>: it includes a part carried
+over from earlier time steps. And unlike the block-diagonal <span
+class="math inline">\(V\)</span> of the random intercept, every
+covariance within a series is nonzero, decaying geometrically (a
+discrete exponential decay) as the lag grows.</p>
+<p>The <code>abs(row(M) - col(M))</code> trick from Bolker (p. 427)
+builds the matrix of lags:</p>
 <pre class="r"><code>lags &lt;- abs(outer(1:25, 1:25, &quot;-&quot;))
 V_ar1 &lt;- function(phi, sigma_e) sigma_e^2 / (1 - phi^2) * phi^lags
 round(V_ar1(0.6, 0.08)[1:5, 1:5], 4)</code></pre>
@@ -749,8 +866,18 @@ round(V_ar1(0.6, 0.08)[1:5, 1:5], 4)</code></pre>
 ## [3,] 0.0036 0.0060 0.0100 0.0060 0.0036
 ## [4,] 0.0022 0.0036 0.0060 0.0100 0.0060
 ## [5,] 0.0013 0.0022 0.0036 0.0060 0.0100</code></pre>
-<p>Fitting needs <span class="math inline">\(|\phi| &lt; 1\)</span>, so we optimize <span class="math inline">\(\text{atanh}(\phi)\)</span>, which can be any number (unbounded), and convert back with <code>tanh()</code> (which converts any unbounded real number to a bounded real number between -1 and 1.</p>
-<p>Standard errors from the Hessian are then on the atanh (correlation) and log (variance) scales; if you'd like, you can use the delta method to put them back into the natural scale for <span class="math inline">\(\phi\)</span> and <span class="math inline">\(\sigma_e\)</span> (see the reference handout <a href="lecture_notes/NOTES_Reference_DeltaMethod.pdf"><em>The Delta Method</em></a>).</p>
+<p>Fitting needs <span class="math inline">\(|\phi| &lt; 1\)</span>, so
+we optimize <span class="math inline">\(\text{atanh}(\phi)\)</span>,
+which can be any number (unbounded), and convert back with
+<code>tanh()</code> (which converts any unbounded real number to a
+bounded real number between -1 and 1.</p>
+<p>Standard errors from the Hessian are then on the atanh (correlation)
+and log (variance) scales; if you’d like, you can use the delta method
+to put them back into the natural scale for <span
+class="math inline">\(\phi\)</span> and <span
+class="math inline">\(\sigma_e\)</span> (see the reference handout <a
+href="lecture_notes/NOTES_Reference_DeltaMethod.pdf"><em>The Delta
+Method</em></a>).</p>
 <pre class="r"><code># mean: a + b * precip + c * year_c; AR(1) errors with phi = tanh(par[4]), sigma_e = exp(par[5])
 nll_ar1 &lt;- function(par) {
   mu &lt;- par[1] + par[2] * chron_a$precip + par[3] * chron_a$year_c
@@ -771,14 +898,22 @@ coef(fit_gls)</code></pre>
 <pre class="r"><code>coef(fit_gls$modelStruct$corStruct, unconstrained = FALSE)   # phi (nlme calls it Phi)</code></pre>
 <pre><code>##       Phi 
 ## 0.3672189</code></pre>
-<p>The estimated <span class="math inline">\(\phi\)</span> is 0.37. The trend estimate barely moves, but its standard error grows:</p>
+<p>The estimated <span class="math inline">\(\phi\)</span> is 0.37. The
+trend estimate barely moves, but its standard error grows:</p>
 <ul>
-<li>assuming independence: -0.0055 mm/yr, SE 0.0026, <span class="math inline">\(p =\)</span> 0.045;</li>
-<li>with AR(1) errors: -0.0047 mm/yr, SE 0.0034 (from the Hessian), <span class="math inline">\(p =\)</span> 0.17.</li>
+<li>assuming independence: -0.0055 mm/yr, SE 0.0026, <span
+class="math inline">\(p =\)</span> 0.045;</li>
+<li>with AR(1) errors: -0.0047 mm/yr, SE 0.0034 (from the Hessian),
+<span class="math inline">\(p =\)</span> 0.17.</li>
 </ul>
 <p>The simulation has no trend at all.</p>
-<p>The <a href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">mixed models handout</a> shows the same AR(1) fit in <code>glmmTMB</code>, along with other residual structures (spatial correlation, unequal variances).</p>
-<p>The widget below builds two covariance structures for 12 observations and simulates data from them. The heatmap shows correlations (blue positive, red negative).</p>
+<p>The <a
+href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">mixed models
+handout</a> shows the same AR(1) fit in <code>glmmTMB</code>, along with
+other residual structures (spatial correlation, unequal variances).</p>
+<p>The widget below builds two covariance structures for 12 observations
+and simulates data from them. The heatmap shows correlations (blue
+positive, red negative).</p>
 <div class="w746cv" id="cv">
 <style>
 .w746cv{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:760px}
@@ -922,13 +1057,28 @@ setMode('ri');
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> With <span class="math inline">\(\phi\)</span> near 0.9, what does a single AR(1) series look like? How could you tell it apart from a slow trend?</p>
+<p><strong>Question:</strong> With <span
+class="math inline">\(\phi\)</span> near 0.9, what does a single AR(1)
+series look like? How could you tell it apart from a slow trend?</p>
 </blockquote>
 <div id="lagged-response" class="section level3">
 <h3>AR errors or a lagged response?</h3>
-<p>Many time-series texts put the autoregression on the response itself: <span class="math inline">\(y_t = \alpha + \gamma\,y_{t-1} + \beta x_t + \varepsilon_t\)</span>. Without covariates this is the same model as AR(1) errors. With covariates it isn't. Substituting <span class="math inline">\(\eta_{t-1} = y_{t-1} - a - \beta x_{t-1}\)</span> into the AR(1) error model gives</p>
-<p><span class="math display">\[y_t = a(1 - \phi) + \phi\,y_{t-1} + \beta x_t - \phi\beta\,x_{t-1} + \varepsilon_t\]</span></p>
-<p>a lagged-response model with an extra term that cancels last year's covariate. With AR(1) errors, a wet year raises growth that year only; what persists is the unmeasured part. With a lagged response, part of a wet year's boost carries into later years (shrinking by <span class="math inline">\(\gamma\)</span> each year), so a lasting change in <span class="math inline">\(x\)</span> shifts the mean by <span class="math inline">\(\beta/(1-\gamma)\)</span>. That suits a response with its own memory, like stored carbohydrates or population size.</p>
+<p>Many time-series texts put the autoregression on the response itself:
+<span class="math inline">\(y_t = \alpha + \gamma\,y_{t-1} + \beta x_t +
+\varepsilon_t\)</span>. Without covariates this is the same model as
+AR(1) errors. With covariates it isn’t. Substituting <span
+class="math inline">\(\eta_{t-1} = y_{t-1} - a - \beta x_{t-1}\)</span>
+into the AR(1) error model gives</p>
+<p><span class="math display">\[y_t = a(1 - \phi) + \phi\,y_{t-1} +
+\beta x_t - \phi\beta\,x_{t-1} + \varepsilon_t\]</span></p>
+<p>a lagged-response model with an extra term that cancels last year’s
+covariate. With AR(1) errors, a wet year raises growth that year only;
+what persists is the unmeasured part. With a lagged response, part of a
+wet year’s boost carries into later years (shrinking by <span
+class="math inline">\(\gamma\)</span> each year), so a lasting change in
+<span class="math inline">\(x\)</span> shifts the mean by <span
+class="math inline">\(\beta/(1-\gamma)\)</span>. That suits a response
+with its own memory, like stored carbohydrates or population size.</p>
 <pre class="r"><code>chron_a$width_lag &lt;- c(NA, head(chron_a$width, -1))      # last year&#39;s width
 chron_a$precip_lag &lt;- c(NA, head(chron_a$precip, -1))    # last year&#39;s precipitation
 fit_lag &lt;- lm(width ~ width_lag + precip + year_c, data = chron_a)
@@ -939,12 +1089,27 @@ round(coef(fit_lag), 4)</code></pre>
 <pre class="r"><code>round(coef(fit_lag_x), 4)</code></pre>
 <pre><code>## (Intercept)   width_lag      precip  precip_lag      year_c 
 ##      0.4348      0.3342      0.0208     -0.0089     -0.0054</code></pre>
-<p>The simulated errors are AR(1) with <span class="math inline">\(\phi = 0.6\)</span>, yet the plain lagged-response fit finds almost no carryover (<span class="math inline">\(\hat\gamma =\)</span> 0.02): last year's width mostly reflects last year's precipitation, which doesn't persist. Adding last year's precipitation gives <span class="math inline">\(\hat\gamma =\)</span> 0.33, close to the AR(1) fit's <span class="math inline">\(\hat\phi =\)</span> 0.37, and a coefficient on last year's precipitation of -0.0089, near the <span class="math inline">\(-\hat\gamma\hat\beta =\)</span> -0.0070 that AR(1) errors predict.</p>
+<p>The simulated errors are AR(1) with <span class="math inline">\(\phi
+= 0.6\)</span>, yet the plain lagged-response fit finds almost no
+carryover (<span class="math inline">\(\hat\gamma =\)</span> 0.02): last
+year’s width mostly reflects last year’s precipitation, which doesn’t
+persist. Adding last year’s precipitation gives <span
+class="math inline">\(\hat\gamma =\)</span> 0.33, close to the AR(1)
+fit’s <span class="math inline">\(\hat\phi =\)</span> 0.37, and a
+coefficient on last year’s precipitation of -0.0089, near the <span
+class="math inline">\(-\hat\gamma\hat\beta =\)</span> -0.0070 that AR(1)
+errors predict.</p>
 </div>
 </div>
 <div id="harder" class="section level2">
 <h2>2. Why these models are harder to fit</h2>
-<p>The AR(1) model above and the <a href="Week11_LinearModelsAndVariance.html#random-intercept">random intercept</a> model for the 20 tree means were both fit with the same <code>optim()</code> method we've been using for independent-likelihood functions. The difference is that the NLL is NOT computed as a sum of (negative) log-likelihoods. Instead we've used the multivariate normal density function to compute the likelihood in one fell swoop!</p>
+<p>The AR(1) model above and the <a
+href="Week11_LinearModelsAndVariance.html#random-intercept">random
+intercept</a> model for the 20 tree means were both fit with the same
+<code>optim()</code> method we’ve been using for independent-likelihood
+functions. The difference is that the NLL is NOT computed as a sum of
+(negative) log-likelihoods. Instead we’ve used the multivariate normal
+density function to compute the likelihood in one fell swoop!</p>
 <pre class="r"><code>y_tree &lt;- tree_means$width
 Z &lt;- model.matrix(~ 0 + stand, data = tree_means)
 V_ri &lt;- function(sigma_a, sigma_e) sigma_a^2 * Z %*% t(Z) + sigma_e^2 * diag(20)
@@ -955,8 +1120,16 @@ s_hat &lt;- exp(fit_ri$par[3])
 c(mu = fit_ri$par[1], sigma_a = sa_hat, sigma_e = s_hat)</code></pre>
 <pre><code>##        mu   sigma_a   sigma_e 
 ## 1.0312400 0.1419086 0.0847458</code></pre>
-<p>Three things make structured-variance models harder than their independent cousins.</p>
-<p><strong>Each NLL evaluation costs more.</strong> Under independence the NLL is a sum of <span class="math inline">\(n\)</span> terms. The MVN needs the determinant and inverse of an <span class="math inline">\(n \times n\)</span> matrix (in practice a Cholesky factorization), which takes on the order of <span class="math inline">\(n^3\)</span> operations. Doubling the data multiplies the time per evaluation by about 8, and <code>optim()</code> evaluates the NLL hundreds of times.</p>
+<p>Three things make structured-variance models harder than their
+independent cousins.</p>
+<p><strong>Each NLL evaluation costs more.</strong> Under independence
+the NLL is a sum of <span class="math inline">\(n\)</span> terms. The
+MVN needs the determinant and inverse of an <span
+class="math inline">\(n \times n\)</span> matrix (in practice a Cholesky
+factorization), which takes on the order of <span
+class="math inline">\(n^3\)</span> operations. Doubling the data
+multiplies the time per evaluation by about 8, and <code>optim()</code>
+evaluates the NLL hundreds of times.</p>
 <pre class="r"><code># milliseconds per NLL evaluation, averaged over &#39;reps&#39; evaluations
 time_nll &lt;- function(n, reps = 10) {
   y &lt;- rnorm(n)
@@ -973,19 +1146,71 @@ timings</code></pre>
 ## [2,]  500           0   1
 ## [3,] 1000           0  23
 ## [4,] 2000           0 153</code></pre>
-<p>With 2000 observations, one MVN evaluation took about 153 ms here; the independent NLL took a small fraction of a millisecond. An <code>optim()</code> run needing 300 evaluations would take about 0.8 minutes, against well under a second. (Packages like <code>lme4</code> and <code>nlme</code> exploit the structure of <span class="math inline">\(V\)</span>, such as its blocks, to avoid most of this cost.)</p>
-<p><strong>The likelihood surface is awkward.</strong> Below are NLL contours for the two models, with the other parameters set to their best values at each point (a profile). The shaded region is within 1.92 NLL units of the minimum, an approximate 95% confidence region.</p>
+<p>With 2000 observations, one MVN evaluation took about 153 ms here;
+the independent NLL took a small fraction of a millisecond. An
+<code>optim()</code> run needing 300 evaluations would take about 0.8
+minutes, against well under a second. (Packages like <code>lme4</code>
+and <code>nlme</code> exploit the structure of <span
+class="math inline">\(V\)</span>, such as its blocks, to avoid most of
+this cost.)</p>
+<p><strong>The likelihood surface is awkward.</strong> Below are NLL
+contours for the two models, with the other parameters set to their best
+values at each point (a profile). The shaded region is within 1.92 NLL
+units of the minimum, an approximate 95% confidence region.</p>
 <p><img src="Week12_MixedModels_files/figure-html/surfaces-1.png" width="864" style="display: block; margin: auto;" /></p>
 <ul>
-<li><strong>Random intercept:</strong> the region runs from about <span class="math inline">\(\sigma_a =\)</span> 0.08 to 0.35, more than a fourfold range, while <span class="math inline">\(\sigma_e\)</span> (from 20 trees) is much better determined. Four stands give four draws of <span class="math inline">\(a_j\)</span>, so the data say little about their spread. With fewer stands or smaller differences among them, the region reaches <span class="math inline">\(\sigma_a = 0\)</span>; the optimizer may stop on that boundary, where the usual Hessian and LRT approximations fail (the same problem as in <a href="Week10_ModelComparison.html#frequentist">comparing Poisson and negative binomial models</a>).</li>
-<li><strong>AR(1) with a trend:</strong> here the axes are <span class="math inline">\(\phi\)</span> and the trend, with everything else profiled out. The region is a fan, not an ellipse. Near <span class="math inline">\(\phi = 0\)</span> the plausible trends run from about -0.0074 to -0.0039 mm/yr, all below 0 (dashed line). At <span class="math inline">\(\phi =\)</span> 0.37 they run from -0.0113 to 0.0017. A slow drift and strong autocorrelation can explain the same wandering series, so what we conclude about a mean parameter depends on a variance parameter, and the two have to be estimated together. A lopsided region like this also makes Hessian-based intervals, which assume an ellipse, less trustworthy.</li>
+<li><strong>Random intercept:</strong> the region runs from about <span
+class="math inline">\(\sigma_a =\)</span> 0.08 to 0.35, more than a
+fourfold range, while <span class="math inline">\(\sigma_e\)</span>
+(from 20 trees) is much better determined. Four stands give four draws
+of <span class="math inline">\(a_j\)</span>, so the data say little
+about their spread. With fewer stands or smaller differences among them,
+the region reaches <span class="math inline">\(\sigma_a = 0\)</span>;
+the optimizer may stop on that boundary, where the usual Hessian and LRT
+approximations fail (the same problem as in <a
+href="Week10_ModelComparison.html#frequentist">comparing Poisson and
+negative binomial models</a>).</li>
+<li><strong>AR(1) with a trend:</strong> here the axes are <span
+class="math inline">\(\phi\)</span> and the trend, with everything else
+profiled out. The region is a fan, not an ellipse. Near <span
+class="math inline">\(\phi = 0\)</span> the plausible trends run from
+about -0.0074 to -0.0039 mm/yr, all below 0 (dashed line). At <span
+class="math inline">\(\phi =\)</span> 0.37 they run from -0.0113 to
+0.0017. A slow drift and strong autocorrelation can explain the same
+wandering series, so what we conclude about a mean parameter depends on
+a variance parameter, and the two have to be estimated together. A
+lopsided region like this also makes Hessian-based intervals, which
+assume an ellipse, less trustworthy.</li>
 </ul>
-<p><strong>Parameters must keep <span class="math inline">\(V\)</span> valid.</strong> A variance must be positive, <span class="math inline">\(|\phi|\)</span> must be below 1, and in general <span class="math inline">\(V\)</span> must stay <a href="Week11_LinearModelsAndVariance.html#valid-covariance">positive definite</a>. An unconstrained step can leave the allowed region, and <code>dmvnorm()</code> then fails. We avoided this by optimizing the log of each SD and <span class="math inline">\(\text{atanh}(\phi)\)</span>; richer structures need cleverer parameterizations (for example, building <span class="math inline">\(V\)</span> from its Cholesky factor, as Stan does in the <a href="Week13_HierarchicalModelsAndGAMs.html#stan-model">Bayesian version</a>).</p>
-<p>None of this is a reason to assume independence when it's false. Specialized software helps a LOT in fitting these models, and Bayesian methods, which sample the random effects instead of integrating over them, make it straightforward to build and interpret hierarchical models.</p>
+<p><strong>Parameters must keep <span class="math inline">\(V\)</span>
+valid.</strong> A variance must be positive, <span
+class="math inline">\(|\phi|\)</span> must be below 1, and in general
+<span class="math inline">\(V\)</span> must stay <a
+href="Week11_LinearModelsAndVariance.html#valid-covariance">positive
+definite</a>. An unconstrained step can leave the allowed region, and
+<code>dmvnorm()</code> then fails. We avoided this by optimizing the log
+of each SD and <span class="math inline">\(\text{atanh}(\phi)\)</span>;
+richer structures need cleverer parameterizations (for example, building
+<span class="math inline">\(V\)</span> from its Cholesky factor, as Stan
+does in the <a
+href="Week13_HierarchicalModelsAndGAMs.html#stan-model">Bayesian
+version</a>).</p>
+<p>None of this is a reason to assume independence when it’s false.
+Specialized software helps a LOT in fitting these models, and Bayesian
+methods, which sample the random effects instead of integrating over
+them, make it straightforward to build and interpret hierarchical
+models.</p>
 </div>
 <div id="random-slopes" class="section level2">
 <h2>3. Random slopes</h2>
-<p>A new question for a bigger data set: <strong>is drought sensitivity the same everywhere?</strong> Twelve pinyon stands span an elevation gradient. For each stand we have a ring-width chronology and that stand's winter precipitation, but the records differ in length: two stands have 30 reliable years, two have only 5. (These data are also simulated.) We express precipitation in 10-cm units, centered at 20 cm, so the intercept is the ring width in a 20-cm winter and the slope is the change in width per extra 10 cm.</p>
+<p>A new question for a bigger data set: <strong>is drought sensitivity
+the same everywhere?</strong> Twelve pinyon stands span an elevation
+gradient. For each stand we have a ring-width chronology and that
+stand’s winter precipitation, but the records differ in length: two
+stands have 30 reliable years, two have only 5. (These data are also
+simulated.) We express precipitation in 10-cm units, centered at 20 cm,
+so the intercept is the ring width in a 20-cm winter and the slope is
+the change in width per extra 10 cm.</p>
 <pre class="r"><code>set.seed(12)
 n_years &lt;- rep(c(30, 24, 18, 12, 8, 5), each = 2)        # record length per stand
 sd_true &lt;- c(0.15, 0.10)                                   # among-stand SDs: intercept, slope
@@ -1008,22 +1233,65 @@ head(drought)</code></pre>
 ## 4   S01 1994   21.8     0.18  0.40
 ## 5   S01 1995   23.4     0.34  0.83
 ## 6   S01 1996   25.9     0.59  0.97</code></pre>
-<p>Residuals here are independent (no AR(1) term), so the only correlation among observations comes from the shared stand effects.</p>
+<p>Residuals here are independent (no AR(1) term), so the only
+correlation among observations comes from the shared stand effects.</p>
 <p><img src="Week12_MixedModels_files/figure-html/drought-plot-1.png" width="864" style="display: block; margin: auto;" /></p>
-<p>Left: one least-squares line per stand. Right: each stand's own intercept and slope. Stands that grow less in an average winter tend to respond more to precipitation, as you might expect if low-elevation stands are closer to their water limit.</p>
-<p>A <strong>random slope</strong> model lets both the intercept and the slope vary among stands, and lets them be correlated:</p>
-<p><span class="math display">\[\text{width}_{jt} = (\mu_a + a_j) + (\mu_b + b_j)\,x_{jt} + \varepsilon_{jt},
+<p>Left: one least-squares line per stand. Right: each stand’s own
+intercept and slope. Stands that grow less in an average winter tend to
+respond more to precipitation, as you might expect if low-elevation
+stands are closer to their water limit.</p>
+<p>A <strong>random slope</strong> model lets both the intercept and the
+slope vary among stands, and lets them be correlated:</p>
+<p><span class="math display">\[\text{width}_{jt} = (\mu_a + a_j) +
+(\mu_b + b_j)\,x_{jt} + \varepsilon_{jt},
 \qquad \varepsilon_{jt} \sim \text{Normal}(0, \sigma_e^2)\]</span></p>
-<p><span class="math display">\[\begin{pmatrix} a_j \\ b_j \end{pmatrix} \sim
+<p><span class="math display">\[\begin{pmatrix} a_j \\ b_j \end{pmatrix}
+\sim
 \text{MVN}\left(\begin{pmatrix} 0 \\ 0 \end{pmatrix}, G\right),
 \qquad
-G = \begin{pmatrix} \sigma_a^2 &amp; \rho_{ab}\,\sigma_a\sigma_b \\ \rho_{ab}\,\sigma_a\sigma_b &amp; \sigma_b^2 \end{pmatrix}\]</span></p>
-<p>where <span class="math inline">\(x_{jt}\)</span> is precipitation (10-cm units, centered) for stand <span class="math inline">\(j\)</span> in year <span class="math inline">\(t\)</span>. There are six parameters: two fixed effects (<span class="math inline">\(\mu_a\)</span>, <span class="math inline">\(\mu_b\)</span>), the among-stand SDs of the intercepts and slopes (<span class="math inline">\(\sigma_a\)</span>, <span class="math inline">\(\sigma_b\)</span>), their correlation <span class="math inline">\(\rho_{ab}\)</span>, and the residual SD <span class="math inline">\(\sigma_e\)</span>. The 24 stand deviations <span class="math inline">\(a_j, b_j\)</span> are not parameters in this likelihood. We never observe them, so the likelihood averages over every value they could take, weighted by how likely each is under their MVN distribution. This works like the <a href="Week3_ProbabilityAndBayes.html#conditional">law of total probability</a>, with an integral in place of the sum. For Normal data the average works out to another MVN, with the covariance matrix below, so no integral appears in the code. This step is called <em>integrating out</em> the random effects.</p>
-<p>What covariance matrix results? Within stand <span class="math inline">\(j\)</span>, write the observations as <span class="math inline">\(y_j = X_j\mu + Z_j u_j + \varepsilon_j\)</span>, with <span class="math inline">\(u_j = (a_j, b_j)^T\)</span> and <span class="math inline">\(Z_j\)</span> the two-column matrix <span class="math inline">\([1, x]\)</span> for that stand. Then</p>
-<p><span class="math display">\[V_j = Z_j G Z_j^T + \sigma_e^2 I\]</span></p>
-<p>and <span class="math inline">\(V\)</span> is block diagonal again, one block per stand, but the covariance between two years in the same stand now depends on how wet those years were.</p>
-<p>These variance rules give <span class="math inline">\(V_j\)</span> whatever the distributions of <span class="math inline">\(u_j\)</span> and <span class="math inline">\(\varepsilon_j\)</span> (the law of total variance, <span class="math inline">\(\text{Var}(y) = E[\text{Var}(y \mid u)] + \text{Var}(E[y \mid u])\)</span>, averages over <span class="math inline">\(u\)</span> just as the likelihood does). Only for the MVN are the mean and covariance the whole distribution, so only there do they give the likelihood. A Poisson or binomial GLMM needs the integral itself (see the <a href="#glmm-by-hand">GLMM bonus</a>).</p>
-<p>R's mixed-model packages share a formula syntax for the random part:</p>
+G = \begin{pmatrix} \sigma_a^2 &amp; \rho_{ab}\,\sigma_a\sigma_b \\
+\rho_{ab}\,\sigma_a\sigma_b &amp; \sigma_b^2 \end{pmatrix}\]</span></p>
+<p>where <span class="math inline">\(x_{jt}\)</span> is precipitation
+(10-cm units, centered) for stand <span class="math inline">\(j\)</span>
+in year <span class="math inline">\(t\)</span>. There are six
+parameters: two fixed effects (<span
+class="math inline">\(\mu_a\)</span>, <span
+class="math inline">\(\mu_b\)</span>), the among-stand SDs of the
+intercepts and slopes (<span class="math inline">\(\sigma_a\)</span>,
+<span class="math inline">\(\sigma_b\)</span>), their correlation <span
+class="math inline">\(\rho_{ab}\)</span>, and the residual SD <span
+class="math inline">\(\sigma_e\)</span>. The 24 stand deviations <span
+class="math inline">\(a_j, b_j\)</span> are not parameters in this
+likelihood. We never observe them, so the likelihood averages over every
+value they could take, weighted by how likely each is under their MVN
+distribution. This works like the <a
+href="Week3_ProbabilityAndBayes.html#conditional">law of total
+probability</a>, with an integral in place of the sum. For Normal data
+the average works out to another MVN, with the covariance matrix below,
+so no integral appears in the code. This step is called <em>integrating
+out</em> the random effects.</p>
+<p>What covariance matrix results? Within stand <span
+class="math inline">\(j\)</span>, write the observations as <span
+class="math inline">\(y_j = X_j\mu + Z_j u_j + \varepsilon_j\)</span>,
+with <span class="math inline">\(u_j = (a_j, b_j)^T\)</span> and <span
+class="math inline">\(Z_j\)</span> the two-column matrix <span
+class="math inline">\([1, x]\)</span> for that stand. Then</p>
+<p><span class="math display">\[V_j = Z_j G Z_j^T + \sigma_e^2
+I\]</span></p>
+<p>and <span class="math inline">\(V\)</span> is block diagonal again,
+one block per stand, but the covariance between two years in the same
+stand now depends on how wet those years were.</p>
+<p>These variance rules give <span class="math inline">\(V_j\)</span>
+whatever the distributions of <span class="math inline">\(u_j\)</span>
+and <span class="math inline">\(\varepsilon_j\)</span> (the law of total
+variance, <span class="math inline">\(\text{Var}(y) = E[\text{Var}(y
+\mid u)] + \text{Var}(E[y \mid u])\)</span>, averages over <span
+class="math inline">\(u\)</span> just as the likelihood does). Only for
+the MVN are the mean and covariance the whole distribution, so only
+there do they give the likelihood. A Poisson or binomial GLMM needs the
+integral itself (see the <a href="#glmm-by-hand">GLMM bonus</a>).</p>
+<p>R’s mixed-model packages share a formula syntax for the random
+part:</p>
 <table class="table table-condensed">
 <thead>
 <tr>
@@ -1055,7 +1323,8 @@ an intercept for each stand
 <code>(precip10 | stand)</code>
 </td>
 <td style="text-align:left;">
-an intercept and a slope for each stand, correlated (same as <code>(1 + precip10 | stand)</code>)
+an intercept and a slope for each stand, correlated (same as <code>(1 +
+precip10 | stand)</code>)
 </td>
 <td style="text-align:left;">
 3
@@ -1088,7 +1357,8 @@ stand intercepts plus tree-within-stand intercepts (nested)
 <code>(1 | stand) + (1 | year)</code>
 </td>
 <td style="text-align:left;">
-stand intercepts and year intercepts (crossed: every stand is measured in many years)
+stand intercepts and year intercepts (crossed: every stand is measured
+in many years)
 </td>
 <td style="text-align:left;">
 2
@@ -1096,11 +1366,22 @@ stand intercepts and year intercepts (crossed: every stand is measured in many y
 </tr>
 </tbody>
 </table>
-<p>(<code>(x || stand)</code> is shorthand for two separate terms, <code>(1 | stand) + (0 + x | stand)</code>: one for the intercepts and one for the slopes, each with its own variance and no correlation between them. The shorthand works as intended only when <code>x</code> is numeric; with a factor, <code>lme4</code> still estimates correlations among the factor's levels.) Each formula adds the residual variance <span class="math inline">\(\sigma_e^2\)</span> on top. The <a href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">mixed models handout</a> writes each of these in <code>nlme</code> and <code>glmmTMB</code> syntax too.</p>
+<p>(<code>(x || stand)</code> is shorthand for two separate terms,
+<code>(1 | stand) + (0 + x | stand)</code>: one for the intercepts and
+one for the slopes, each with its own variance and no correlation
+between them. The shorthand works as intended only when <code>x</code>
+is numeric; with a factor, <code>lme4</code> still estimates
+correlations among the factor’s levels.) Each formula adds the residual
+variance <span class="math inline">\(\sigma_e^2\)</span> on top. The <a
+href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">mixed models
+handout</a> writes each of these in <code>nlme</code> and
+<code>glmmTMB</code> syntax too.</p>
 </div>
 <div id="packages" class="section level2">
 <h2>4. Mixed models in R</h2>
-<p><strong><code>lme4</code>.</strong> <code>lmer()</code> fits Normal mixed models; <code>glmer()</code> fits generalized ones. Here are the random intercept and random slope models for the drought data:</p>
+<p><strong><code>lme4</code>.</strong> <code>lmer()</code> fits Normal
+mixed models; <code>glmer()</code> fits generalized ones. Here are the
+random intercept and random slope models for the drought data:</p>
 <pre class="r"><code>library(lme4)
 fit_ri_lmer &lt;- lmer(width ~ precip10 + (1 | stand), data = drought, REML = FALSE)
 fit_rs_lmer &lt;- lmer(width ~ precip10 + (precip10 | stand), data = drought, REML = FALSE)
@@ -1116,13 +1397,25 @@ fixef(fit_rs_lmer)</code></pre>
 <pre><code>##             df       AIC
 ## fit_ri_lmer  4 -180.9218
 ## fit_rs_lmer  6 -216.8994</code></pre>
-<p>Letting the slopes vary costs two parameters and lowers AIC by 36. The estimated correlation between stand intercepts and slopes is -0.57. (<code>REML = FALSE</code> gives the plain MLE; by default <code>lmer()</code> uses REML, which corrects the downward bias in variance estimates. Use the MLE when comparing models with different fixed effects by likelihood ratio or AIC.)</p>
-<p><strong><code>nlme</code> and <code>glmmTMB</code>.</strong> The same model in two other packages:</p>
+<p>Letting the slopes vary costs two parameters and lowers AIC by 36.
+The estimated correlation between stand intercepts and slopes is -0.57.
+(<code>REML = FALSE</code> gives the plain MLE; by default
+<code>lmer()</code> uses REML, which corrects the downward bias in
+variance estimates. Use the MLE when comparing models with different
+fixed effects by likelihood ratio or AIC.)</p>
+<p><strong><code>nlme</code> and <code>glmmTMB</code>.</strong> The same
+model in two other packages:</p>
 <pre class="r"><code>fit_rs_lme &lt;- lme(width ~ precip10, random = ~ precip10 | stand, data = drought, method = &quot;ML&quot;)
 
 library(glmmTMB)
 fit_rs_tmb &lt;- glmmTMB(width ~ precip10 + (precip10 | stand), data = drought)   # ML by default</code></pre>
-<p><strong>By hand.</strong> The likelihood is a product over stands of MVN densities, one block <span class="math inline">\(V_j\)</span> each. Building <span class="math inline">\(G\)</span> from <span class="math inline">\(\log\sigma_a\)</span>, <span class="math inline">\(\log\sigma_b\)</span>, and <span class="math inline">\(\text{atanh}(\rho_{ab})\)</span> keeps it a valid covariance matrix wherever <code>optim()</code> steps:</p>
+<p><strong>By hand.</strong> The likelihood is a product over stands of
+MVN densities, one block <span class="math inline">\(V_j\)</span> each.
+Building <span class="math inline">\(G\)</span> from <span
+class="math inline">\(\log\sigma_a\)</span>, <span
+class="math inline">\(\log\sigma_b\)</span>, and <span
+class="math inline">\(\text{atanh}(\rho_{ab})\)</span> keeps it a valid
+covariance matrix wherever <code>optim()</code> steps:</p>
 <pre class="r"><code>rows_by_stand &lt;- split(seq_len(nrow(drought)), drought$stand)
 nll_rs &lt;- function(par) {
   sds &lt;- exp(par[3:4])
@@ -1156,30 +1449,98 @@ round(compare, 4)</code></pre>
 ## lmer    0.8402 0.2582  0.1315  0.0917 -0.5729  0.1183 114.4497
 ## lme     0.8402 0.2582  0.1315  0.0917 -0.5730  0.1183 114.4497
 ## glmmTMB 0.8402 0.2582  0.1315  0.0917 -0.5729  0.1183 114.4497</code></pre>
-<p>All four agree. The truth is <span class="math inline">\(\mu_a = 0.9\)</span>, <span class="math inline">\(\mu_b = 0.25\)</span>, <span class="math inline">\(\sigma_a = 0.15\)</span>, <span class="math inline">\(\sigma_b = 0.10\)</span>, <span class="math inline">\(\rho_{ab} = -0.6\)</span>, <span class="math inline">\(\sigma_e = 0.12\)</span>.</p>
+<p>All four agree. The truth is <span class="math inline">\(\mu_a =
+0.9\)</span>, <span class="math inline">\(\mu_b = 0.25\)</span>, <span
+class="math inline">\(\sigma_a = 0.15\)</span>, <span
+class="math inline">\(\sigma_b = 0.10\)</span>, <span
+class="math inline">\(\rho_{ab} = -0.6\)</span>, <span
+class="math inline">\(\sigma_e = 0.12\)</span>.</p>
 <p>Which package when:</p>
 <ul>
-<li><strong><code>glmmTMB</code></strong>: the most practical default. Many response distributions (negative binomial, beta, zero-inflated and hurdle models), unequal variances, and covariance structures such as <code>ar1()</code> and spatial <code>exp()</code>, all in one syntax. It writes the likelihood for you and uses automatic differentiation and the Laplace approximation (see the <a href="#glmm-by-hand">GLMM bonus</a>). Defaults to ML fits and Wald tests.</li>
-<li><strong><code>lme4</code></strong> (<code>lmer()</code>, <code>glmer()</code>): better for inference on Normal models with few groups (REML fits, small-sample tests through <code>lmerTest</code>, profile intervals by default); fast with large crossed designs (stands and years). No correlation structures for the residuals.</li>
-<li><strong><code>nlme</code></strong> (<code>lme()</code>, <code>gls()</code>): the richest set of residual correlation structures (<code>corAR1()</code>, spatial ones like <code>corExp()</code>) and unequal variances (<code>varIdent()</code>, <code>varPower()</code>) for Normal data. Normal responses only; crossed random effects are awkward.</li>
+<li><strong><code>glmmTMB</code></strong>: the most practical default.
+Many response distributions (negative binomial, beta, zero-inflated and
+hurdle models), unequal variances, and covariance structures such as
+<code>ar1()</code> and spatial <code>exp()</code>, all in one syntax. It
+writes the likelihood for you and uses automatic differentiation and the
+Laplace approximation (see the <a href="#glmm-by-hand">GLMM bonus</a>).
+Defaults to ML fits and Wald tests.</li>
+<li><strong><code>lme4</code></strong> (<code>lmer()</code>,
+<code>glmer()</code>): better for inference on Normal models with few
+groups (REML fits, small-sample tests through <code>lmerTest</code>,
+profile intervals by default); fast with large crossed designs (stands
+and years). No correlation structures for the residuals.</li>
+<li><strong><code>nlme</code></strong> (<code>lme()</code>,
+<code>gls()</code>): the richest set of residual correlation structures
+(<code>corAR1()</code>, spatial ones like <code>corExp()</code>) and
+unequal variances (<code>varIdent()</code>, <code>varPower()</code>) for
+Normal data. Normal responses only; crossed random effects are
+awkward.</li>
 </ul>
-<p>The reference handout <a href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf"><em>Mixed models in R: nlme, lme4, and glmmTMB</em></a> puts the three packages' syntax side by side, with advice on which to use. Table 1 of <a href="https://www.nature.com/articles/s44358-026-00215-4">Yang, Pan, Warton, and Nakagawa (2026)</a> is a one-page guide to random-effects formulas (nested, crossed, correlated and uncorrelated slopes) with an ecological example for each. Their Figure 1 sets mixed models and GLS beside &quot;robust&quot; alternatives (cluster-robust standard errors, block bootstraps) for when the dependence structure is uncertain.</p>
+<p>The reference handout <a
+href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf"><em>Mixed
+models in R: nlme, lme4, and glmmTMB</em></a> puts the three packages’
+syntax side by side, with advice on which to use. Table 1 of <a
+href="https://www.nature.com/articles/s44358-026-00215-4">Yang, Pan,
+Warton, and Nakagawa (2026)</a> is a one-page guide to random-effects
+formulas (nested, crossed, correlated and uncorrelated slopes) with an
+ecological example for each. Their Figure 1 sets mixed models and GLS
+beside “robust” alternatives (cluster-robust standard errors, block
+bootstraps) for when the dependence structure is uncertain.</p>
 </div>
 <div id="variance-discussion" class="section level2">
 <h2>Discussion</h2>
-<p><strong>Q1.</strong> Switching to AR(1) errors changed the trend's standard error from 0.0026 to 0.0034 mm/yr, but the precipitation slope's from 0.0026 to 0.0020 mm/cm. Why would autocorrelated errors matter more for a trend over time than for precipitation, which jumps around from year to year?</p>
-<p><strong>Q2.</strong> A colleague says: &quot;I have only four stands, so I'll treat stand as a fixed factor instead of a random intercept.&quot; Using the random-intercept surface in <a href="#harder">section 2</a>, argue for or against. What question is each model answering?</p>
-<p><strong>Q3.</strong> Fitting the random slope model to only the four short-record stands (S09-S12, 26 stand-years) gives <span class="math inline">\(\hat\sigma_a =\)</span> 0.084, <span class="math inline">\(\hat\sigma_b =\)</span> 0.063, and <span class="math inline">\(\hat\rho_{ab} =\)</span> -1.00, with a &quot;boundary (singular) fit&quot; message. Do these stands have perfectly correlated intercepts and slopes? What would you report, and what would you change about the model?</p>
+<p><strong>Q1.</strong> Switching to AR(1) errors changed the trend’s
+standard error from 0.0026 to 0.0034 mm/yr, but the precipitation
+slope’s from 0.0026 to 0.0020 mm/cm. Why would autocorrelated errors
+matter more for a trend over time than for precipitation, which jumps
+around from year to year?</p>
+<p><strong>Q2.</strong> A colleague says: “I have only four stands, so
+I’ll treat stand as a fixed factor instead of a random intercept.” Using
+the random-intercept surface in <a href="#harder">section 2</a>, argue
+for or against. What question is each model answering?</p>
+<p><strong>Q3.</strong> Fitting the random slope model to only the four
+short-record stands (S09-S12, 26 stand-years) gives <span
+class="math inline">\(\hat\sigma_a =\)</span> 0.084, <span
+class="math inline">\(\hat\sigma_b =\)</span> 0.063, and <span
+class="math inline">\(\hat\rho_{ab} =\)</span> -1.00, with a “boundary
+(singular) fit” message. Do these stands have perfectly correlated
+intercepts and slopes? What would you report, and what would you change
+about the model?</p>
 </div>
 <div id="bonus-gls" class="section level2">
 <h2>Bonus: AR(1) by generalized least squares</h2>
-<p>The <a href="#ar1">AR(1) fit</a> searched over five parameters with <code>optim()</code>. Matrix algebra cuts that to one. Write the covariance matrix as <span class="math inline">\(V = \sigma_e^2 R\)</span>, where <span class="math inline">\(R_{st} = \phi^{|s-t|}/(1 - \phi^2)\)</span> depends only on <span class="math inline">\(\phi\)</span>. If <span class="math inline">\(\phi\)</span> were known, the mean parameters and <span class="math inline">\(\sigma_e^2\)</span> that maximize the likelihood have closed forms:</p>
-<p><span class="math display">\[\hat{\boldsymbol\beta}(\phi) = (X^TR^{-1}X)^{-1}X^TR^{-1}\mathbf{y},
+<p>The <a href="#ar1">AR(1) fit</a> searched over five parameters with
+<code>optim()</code>. Matrix algebra cuts that to one. Write the
+covariance matrix as <span class="math inline">\(V = \sigma_e^2
+R\)</span>, where <span class="math inline">\(R_{st} = \phi^{|s-t|}/(1 -
+\phi^2)\)</span> depends only on <span
+class="math inline">\(\phi\)</span>. If <span
+class="math inline">\(\phi\)</span> were known, the mean parameters and
+<span class="math inline">\(\sigma_e^2\)</span> that maximize the
+likelihood have closed forms:</p>
+<p><span class="math display">\[\hat{\boldsymbol\beta}(\phi) =
+(X^TR^{-1}X)^{-1}X^TR^{-1}\mathbf{y},
 \qquad
 \hat\sigma_e^2(\phi) = \frac{1}{n}\,\mathbf{r}^TR^{-1}\mathbf{r},
-\quad \mathbf{r} = \mathbf{y} - X\hat{\boldsymbol\beta}(\phi)\]</span></p>
-<p>This is <strong>generalized least squares</strong> (GLS). With <span class="math inline">\(\phi = 0\)</span>, <span class="math inline">\(R\)</span> is the identity matrix and <span class="math inline">\(\hat{\boldsymbol\beta}\)</span> reduces to the ordinary <a href="Week11_LinearModelsAndVariance.html#least-squares">normal equations</a>, <span class="math inline">\((X^TX)^{-1}X^T\mathbf{y}\)</span>. With <span class="math inline">\(\phi &gt; 0\)</span>, <span class="math inline">\(R^{-1}\)</span> down-weights information that neighboring years share.</p>
-<p>Plugging <span class="math inline">\(\hat{\boldsymbol\beta}(\phi)\)</span> and <span class="math inline">\(\hat\sigma_e^2(\phi)\)</span> back into the likelihood leaves a function of <span class="math inline">\(\phi\)</span> alone (a profile likelihood), which a one-dimensional search can maximize:</p>
+\quad \mathbf{r} = \mathbf{y} -
+X\hat{\boldsymbol\beta}(\phi)\]</span></p>
+<p>This is <strong>generalized least squares</strong> (GLS). With <span
+class="math inline">\(\phi = 0\)</span>, <span
+class="math inline">\(R\)</span> is the identity matrix and <span
+class="math inline">\(\hat{\boldsymbol\beta}\)</span> reduces to the
+ordinary <a
+href="Week11_LinearModelsAndVariance.html#least-squares">normal
+equations</a>, <span
+class="math inline">\((X^TX)^{-1}X^T\mathbf{y}\)</span>. With <span
+class="math inline">\(\phi &gt; 0\)</span>, <span
+class="math inline">\(R^{-1}\)</span> down-weights information that
+neighboring years share.</p>
+<p>Plugging <span
+class="math inline">\(\hat{\boldsymbol\beta}(\phi)\)</span> and <span
+class="math inline">\(\hat\sigma_e^2(\phi)\)</span> back into the
+likelihood leaves a function of <span
+class="math inline">\(\phi\)</span> alone (a profile likelihood), which
+a one-dimensional search can maximize:</p>
 <pre class="r"><code>X_a &lt;- cbind(1, chron_a$precip, chron_a$year_c)
 y_a &lt;- chron_a$width
 n_a &lt;- length(y_a)
@@ -1196,6 +1557,15 @@ gls_profile &lt;- function(phi) {
 phi_gls &lt;- optimize(function(phi) -gls_profile(phi)$loglik, c(-0.95, 0.95))$minimum
 fit_by_hand &lt;- gls_profile(phi_gls)</code></pre>
 <table>
+<colgroup>
+<col width="36%" />
+<col width="8%" />
+<col width="8%" />
+<col width="10%" />
+<col width="13%" />
+<col width="11%" />
+<col width="10%" />
+</colgroup>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -1237,21 +1607,55 @@ fit_by_hand &lt;- gls_profile(phi_gls)</code></pre>
 </tr>
 </tbody>
 </table>
-<p>All three agree. <code>gls()</code> takes the same route: it profiles the mean parameters and <span class="math inline">\(\sigma_e\)</span> out of the likelihood and searches only over the correlation parameters. (Its <code>sigma</code> is the SD of each year's total error, <span class="math inline">\(\sigma_e/\sqrt{1 - \phi^2}\)</span>; the table converts it back to the innovation SD.)</p>
-<p>The profile also gives a likelihood interval for <span class="math inline">\(\phi\)</span>:</p>
+<p>All three agree. <code>gls()</code> takes the same route: it profiles
+the mean parameters and <span class="math inline">\(\sigma_e\)</span>
+out of the likelihood and searches only over the correlation parameters.
+(Its <code>sigma</code> is the SD of each year’s total error, <span
+class="math inline">\(\sigma_e/\sqrt{1 - \phi^2}\)</span>; the table
+converts it back to the innovation SD.)</p>
+<p>The profile also gives a likelihood interval for <span
+class="math inline">\(\phi\)</span>:</p>
 <p><img src="Week12_MixedModels_files/figure-html/gls-profile-plot-1.png" width="576" style="display: block; margin: auto;" /></p>
-<p>The dashed line sits 1.92 below the maximum; the dotted lines mark the approximate 95% interval for <span class="math inline">\(\phi\)</span>, -0.03 to 0.75. Twenty-five years can't rule out <span class="math inline">\(\phi = 0\)</span>, and can't rule out the true value of 0.6 either.</p>
+<p>The dashed line sits 1.92 below the maximum; the dotted lines mark
+the approximate 95% interval for <span
+class="math inline">\(\phi\)</span>, -0.03 to 0.75. Twenty-five years
+can’t rule out <span class="math inline">\(\phi = 0\)</span>, and can’t
+rule out the true value of 0.6 either.</p>
 </div>
 <div id="bonus-acf-pacf" class="section level2">
 <h2>Bonus: AR or MA? Reading the ACF and PACF</h2>
-<p>AR(1) is not the only way errors can be correlated in time. In a <strong>moving average</strong> model, MA(1), each year's error is new noise plus a fraction <span class="math inline">\(\theta\)</span> of last year's <em>noise</em>:</p>
-<p><span class="math display">\[\eta_t = \varepsilon_t + \theta\,\varepsilon_{t-1}\]</span></p>
-<p>A shock then lasts exactly two years and is gone: a drought that thins this year's ring and next year's, but not the one after. In AR(1), a shock fades by a factor <span class="math inline">\(\phi\)</span> each year but never quite ends. The two leave different patterns in two plots.<a href="#fn1" class="footnoteRef" id="fnref1"><sup>1</sup></a></p>
+<p>AR(1) is not the only way errors can be correlated in time. In a
+<strong>moving average</strong> model, MA(1), each year’s error is new
+noise plus a fraction <span class="math inline">\(\theta\)</span> of
+last year’s <em>noise</em>:</p>
+<p><span class="math display">\[\eta_t = \varepsilon_t +
+\theta\,\varepsilon_{t-1}\]</span></p>
+<p>A shock then lasts exactly two years and is gone: a drought that
+thins this year’s ring and next year’s, but not the one after. In AR(1),
+a shock fades by a factor <span class="math inline">\(\phi\)</span> each
+year but never quite ends. The two leave different patterns in two
+plots.<a href="#fn1" class="footnote-ref"
+id="fnref1"><sup>1</sup></a></p>
 <ul>
-<li>The <strong>autocorrelation function</strong> (ACF) is the correlation between errors <span class="math inline">\(k\)</span> steps apart, as in the <a href="#ar1">AR(1) section</a>.</li>
-<li>The <strong>partial autocorrelation function</strong> (PACF) is the correlation at lag <span class="math inline">\(k\)</span> after removing what lags 1 to <span class="math inline">\(k-1\)</span> already explain. It equals the last coefficient when <span class="math inline">\(\eta_t\)</span> is regressed on <span class="math inline">\(\eta_{t-1}, \dots, \eta_{t-k}\)</span>.</li>
+<li>The <strong>autocorrelation function</strong> (ACF) is the
+correlation between errors <span class="math inline">\(k\)</span> steps
+apart, as in the <a href="#ar1">AR(1) section</a>.</li>
+<li>The <strong>partial autocorrelation function</strong> (PACF) is the
+correlation at lag <span class="math inline">\(k\)</span> after removing
+what lags 1 to <span class="math inline">\(k-1\)</span> already explain.
+It equals the last coefficient when <span
+class="math inline">\(\eta_t\)</span> is regressed on <span
+class="math inline">\(\eta_{t-1}, \dots, \eta_{t-k}\)</span>.</li>
 </ul>
-<p>In AR(1), <span class="math inline">\(\eta_t\)</span> depends on <span class="math inline">\(\eta_{t-2}\)</span> only through <span class="math inline">\(\eta_{t-1}\)</span>, so the PACF is <span class="math inline">\(\phi\)</span> at lag 1 and zero after, while the ACF, <span class="math inline">\(\phi^k\)</span>, tails off. In MA(1), errors two or more steps apart share no shocks, so the ACF is <span class="math inline">\(\theta/(1+\theta^2)\)</span> at lag 1 and zero after, while the PACF tails off.<a href="#fn2" class="footnoteRef" id="fnref2"><sup>2</sup></a></p>
+<p>In AR(1), <span class="math inline">\(\eta_t\)</span> depends on
+<span class="math inline">\(\eta_{t-2}\)</span> only through <span
+class="math inline">\(\eta_{t-1}\)</span>, so the PACF is <span
+class="math inline">\(\phi\)</span> at lag 1 and zero after, while the
+ACF, <span class="math inline">\(\phi^k\)</span>, tails off. In MA(1),
+errors two or more steps apart share no shocks, so the ACF is <span
+class="math inline">\(\theta/(1+\theta^2)\)</span> at lag 1 and zero
+after, while the PACF tails off.<a href="#fn2" class="footnote-ref"
+id="fnref2"><sup>2</sup></a></p>
 <table>
 <thead>
 <tr class="header">
@@ -1264,15 +1668,18 @@ fit_by_hand &lt;- gls_profile(phi_gls)</code></pre>
 <tr class="odd">
 <td align="left">AR(<span class="math inline">\(p\)</span>)</td>
 <td align="left">tails off</td>
-<td align="left">cuts off after lag <span class="math inline">\(p\)</span></td>
+<td align="left">cuts off after lag <span
+class="math inline">\(p\)</span></td>
 </tr>
 <tr class="even">
 <td align="left">MA(<span class="math inline">\(q\)</span>)</td>
-<td align="left">cuts off after lag <span class="math inline">\(q\)</span></td>
+<td align="left">cuts off after lag <span
+class="math inline">\(q\)</span></td>
 <td align="left">tails off</td>
 </tr>
 <tr class="odd">
-<td align="left">ARMA(<span class="math inline">\(p\)</span>, <span class="math inline">\(q\)</span>)</td>
+<td align="left">ARMA(<span class="math inline">\(p\)</span>, <span
+class="math inline">\(q\)</span>)</td>
 <td align="left">tails off</td>
 <td align="left">tails off</td>
 </tr>
@@ -1288,14 +1695,20 @@ pacf(ar_series, lag.max = 15, main = &quot;AR(1): PACF&quot;)
 acf(ma_series, lag.max = 15, main = &quot;MA(1): ACF&quot;)
 pacf(ma_series, lag.max = 15, main = &quot;MA(1): PACF&quot;)</code></pre>
 <p><img src="Week12_MixedModels_files/figure-html/acf-pacf-sim-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>and AIC agrees (<code>arima()</code> fits a model to a single series):</p>
+<p>and AIC agrees (<code>arima()</code> fits a model to a single
+series):</p>
 <pre class="r"><code>aic_ar_ma &lt;- function(x) c(AR1 = AIC(arima(x, order = c(1, 0, 0))),
                            MA1 = AIC(arima(x, order = c(0, 0, 1))))
 round(rbind(ar_series = aic_ar_ma(ar_series), ma_series = aic_ar_ma(ma_series)), 1)</code></pre>
 <pre><code>##              AR1    MA1
 ## ar_series 1454.5 1524.2
 ## ma_series 1457.7 1416.4</code></pre>
-<p>Short series are another matter. Stand A's 25 <code>lm()</code> residuals have lag-1 and lag-2 autocorrelations of 0.33 and 0.27, and partial autocorrelations of 0.33 and 0.18, all inside the <span class="math inline">\(\pm 0.39\)</span> bounds. Either pattern could produce them. A simulation shows how often a true AR(1) series of this length gets identified:</p>
+<p>Short series are another matter. Stand A’s 25 <code>lm()</code>
+residuals have lag-1 and lag-2 autocorrelations of 0.33 and 0.27, and
+partial autocorrelations of 0.33 and 0.18, all inside the <span
+class="math inline">\(\pm 0.39\)</span> bounds. Either pattern could
+produce them. A simulation shows how often a true AR(1) series of this
+length gets identified:</p>
 <pre class="r"><code>set.seed(1)
 short_ar &lt;- replicate(1000, {
   x &lt;- arima.sim(list(ar = 0.6), n = 25)
@@ -1305,7 +1718,11 @@ short_ar &lt;- replicate(1000, {
 rowMeans(short_ar)</code></pre>
 <pre><code>## lag1_detected aic_picks_ar1 
 ##         0.668         0.623</code></pre>
-<p>With <span class="math inline">\(\phi = 0.6\)</span> and 25 years, the lag-1 autocorrelation falls inside the bounds in 33% of series, and AIC prefers AR(1) to MA(1) in 62% of series, not much better than a coin flip. Fitting both structures to stand A with <code>gls()</code> tells the same story:</p>
+<p>With <span class="math inline">\(\phi = 0.6\)</span> and 25 years,
+the lag-1 autocorrelation falls inside the bounds in 33% of series, and
+AIC prefers AR(1) to MA(1) in 62% of series, not much better than a coin
+flip. Fitting both structures to stand A with <code>gls()</code> tells
+the same story:</p>
 <pre class="r"><code>fit_gls_ind &lt;- gls(width ~ precip + year_c, data = chron_a, method = &quot;ML&quot;)
 fit_gls_ma1 &lt;- gls(width ~ precip + year_c, data = chron_a, method = &quot;ML&quot;,
                    correlation = corARMA(form = ~ year, p = 0, q = 1))
@@ -1317,8 +1734,13 @@ cbind(round(gls_ar_ma, 4), AIC = round(c(AIC(fit_gls_ind), AIC(fit_gls), AIC(fit
 ## independent -0.0055    0.0026 -42.78
 ## AR1         -0.0047    0.0036 -44.07
 ## MA1         -0.0051    0.0030 -42.86</code></pre>
-<p>AR(1) wins by only 1.2 AIC units, and the MA(1) fit puts the trend's standard error between the other two. With short series, let the biology suggest the structure (does a bad year's effect last a fixed time, or fade?), compare the candidates, and check whether the conclusion depends on the choice.</p>
-<p>The widget below simulates a series from a chosen process and shows its sample ACF and PACF next to the true values.</p>
+<p>AR(1) wins by only 1.2 AIC units, and the MA(1) fit puts the trend’s
+standard error between the other two. With short series, let the biology
+suggest the structure (does a bad year’s effect last a fixed time, or
+fade?), compare the candidates, and check whether the conclusion depends
+on the choice.</p>
+<p>The widget below simulates a series from a chosen process and shows
+its sample ACF and PACF next to the true values.</p>
 <div class="w746ap" id="apw">
 <style>
 .w746ap{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;--bar:#2a78d6;--theo:#c0392b;font-family:inherit;margin:1em 0 1.5em;max-width:780px}
@@ -1514,17 +1936,35 @@ update();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Set the widget to AR(1) with <span class="math inline">\(\phi_1 = 0.6\)</span> and a length of 25, and press &quot;New series&quot; several times. How often would the two plots lead you to AR(1)? Then try MA(1) with <span class="math inline">\(\theta_1 = 0.6\)</span>. How long a series would you want before trusting the plots to choose an error structure?</p>
+<p><strong>Question:</strong> Set the widget to AR(1) with <span
+class="math inline">\(\phi_1 = 0.6\)</span> and a length of 25, and
+press “New series” several times. How often would the two plots lead you
+to AR(1)? Then try MA(1) with <span class="math inline">\(\theta_1 =
+0.6\)</span>. How long a series would you want before trusting the plots
+to choose an error structure?</p>
 </blockquote>
-<p>Measurement error changes these plots too. An AR(1) process observed with error has the autocorrelations of an ARMA(1,1), which matters for state-space models: see <a href="Week15_DynamicModels.html#acf-pacf">what observation noise does to the ACF</a> on the Week 15 page.</p>
+<p>Measurement error changes these plots too. An AR(1) process observed
+with error has the autocorrelations of an ARMA(1,1), which matters for
+state-space models: see <a
+href="Week15_DynamicModels.html#acf-pacf">what observation noise does to
+the ACF</a> on the Week 15 page.</p>
 </div>
 <div id="bonus-combined" class="section level2">
 <h2>Bonus: a random intercept and AR(1) together</h2>
-<p>The two structures combine. Using all four pinyon chronologies (100 stand-years), suppose each stand has its own random intercept and AR(1) deviations within the stand:</p>
-<p><span class="math display">\[\text{width}_{jt} = \mu + a_j + \beta\,\text{precip}_t + \eta_{jt},
+<p>The two structures combine. Using all four pinyon chronologies (100
+stand-years), suppose each stand has its own random intercept and AR(1)
+deviations within the stand:</p>
+<p><span class="math display">\[\text{width}_{jt} = \mu + a_j +
+\beta\,\text{precip}_t + \eta_{jt},
 \qquad a_j \sim \text{Normal}(0, \sigma_a^2),
 \qquad \eta_{jt} = \phi\,\eta_{j,t-1} + \varepsilon_{jt}\]</span></p>
-<p><span class="math inline">\(V\)</span> is the sum of the two pieces: <span class="math inline">\(\sigma_a^2\)</span> wherever two values share a stand, plus an AR(1) block within each stand. <code>kronecker(A, B)</code> places a copy of <code>B</code> in every cell of <code>A</code>, scaled by that cell, so <code>kronecker(diag(4), B)</code> makes a block-diagonal matrix with four copies of <code>B</code>.</p>
+<p><span class="math inline">\(V\)</span> is the sum of the two pieces:
+<span class="math inline">\(\sigma_a^2\)</span> wherever two values
+share a stand, plus an AR(1) block within each stand.
+<code>kronecker(A, B)</code> places a copy of <code>B</code> in every
+cell of <code>A</code>, scaled by that cell, so
+<code>kronecker(diag(4), B)</code> makes a block-diagonal matrix with
+four copies of <code>B</code>.</p>
 <pre class="r"><code>Z_chron &lt;- model.matrix(~ 0 + stand, data = chron)
 V_combined &lt;- function(sigma_a, phi, sigma_e) {
   sigma_a^2 * Z_chron %*% t(Z_chron) + kronecker(diag(4), V_ar1(phi, sigma_e))
@@ -1551,20 +1991,64 @@ fixef(fit_lme)</code></pre>
 <pre class="r"><code>c(-fit_comb$value, logLik(fit_lme))       # same maximized log-likelihood</code></pre>
 <pre><code>## [1] 82.27621 82.27621</code></pre>
 <p><img src="Week12_MixedModels_files/figure-html/combined-heatmap-1.png" width="432" style="display: block; margin: auto;" /></p>
-<p>Each block mixes the two structures: correlation decays with the lag between years but levels off at the intraclass correlation instead of reaching 0.</p>
-<p>In matrix form, with a random slope as well: <span class="math inline">\(y = X\boldsymbol\beta + Zu + \eta\)</span>, with <span class="math inline">\(u \sim \text{MVN}(0, G)\)</span> as in <a href="#random-slopes">random slopes</a> and <span class="math inline">\(\eta \sim \text{MVN}(0, \sigma_e^2 R)\)</span>, where <span class="math inline">\(R\)</span> is the AR(1) matrix from the <a href="#bonus-gls">GLS bonus</a>, block diagonal by stand. Then <span class="math inline">\(V = ZGZ^T + \sigma_e^2 R\)</span>: AR(1) errors replace <span class="math inline">\(\sigma_e^2 I\)</span> with <span class="math inline">\(\sigma_e^2 R\)</span>, and nothing else changes. The AR coefficient <span class="math inline">\(\phi\)</span> in <span class="math inline">\(R\)</span> and the intercept-slope correlation <span class="math inline">\(\rho_{ab}\)</span> in <span class="math inline">\(G\)</span> are different parameters. <code>glmmTMB</code> treats <span class="math inline">\(\eta\)</span> as one more random effect with one level per observation, which is why its AR(1) syntax drops the separate residual variance (<code>dispformula = ~0</code>; see the <a href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">syntax handout</a>).</p>
+<p>Each block mixes the two structures: correlation decays with the lag
+between years but levels off at the intraclass correlation instead of
+reaching 0.</p>
+<p>In matrix form, with a random slope as well: <span
+class="math inline">\(y = X\boldsymbol\beta + Zu + \eta\)</span>, with
+<span class="math inline">\(u \sim \text{MVN}(0, G)\)</span> as in <a
+href="#random-slopes">random slopes</a> and <span
+class="math inline">\(\eta \sim \text{MVN}(0, \sigma_e^2 R)\)</span>,
+where <span class="math inline">\(R\)</span> is the AR(1) matrix from
+the <a href="#bonus-gls">GLS bonus</a>, block diagonal by stand. Then
+<span class="math inline">\(V = ZGZ^T + \sigma_e^2 R\)</span>: AR(1)
+errors replace <span class="math inline">\(\sigma_e^2 I\)</span> with
+<span class="math inline">\(\sigma_e^2 R\)</span>, and nothing else
+changes. The AR coefficient <span class="math inline">\(\phi\)</span> in
+<span class="math inline">\(R\)</span> and the intercept-slope
+correlation <span class="math inline">\(\rho_{ab}\)</span> in <span
+class="math inline">\(G\)</span> are different parameters.
+<code>glmmTMB</code> treats <span class="math inline">\(\eta\)</span> as
+one more random effect with one level per observation, which is why its
+AR(1) syntax drops the separate residual variance
+(<code>dispformula = ~0</code>; see the <a
+href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">syntax
+handout</a>).</p>
 </div>
 <div id="glmm-by-hand" class="section level2">
 <h2>Bonus: a Poisson GLMM by hand</h2>
-<p>For a count response the random effects can't be integrated out in closed form (see <a href="Week11_LinearModelsAndVariance.html#integrating">integrating out a random effect</a>). Suppose we counted cones on 8 trees in each of the 12 stands, with tree vigor (standardized) as the predictor:</p>
-<p><span class="math display">\[\text{cones}_{ij} \sim \text{Poisson}(\lambda_{ij}), \qquad
+<p>For a count response the random effects can’t be integrated out in
+closed form (see <a
+href="Week11_LinearModelsAndVariance.html#integrating">integrating out a
+random effect</a>). Suppose we counted cones on 8 trees in each of the
+12 stands, with tree vigor (standardized) as the predictor:</p>
+<p><span class="math display">\[\text{cones}_{ij} \sim
+\text{Poisson}(\lambda_{ij}), \qquad
 \log\lambda_{ij} = \beta_0 + \beta_1\,\text{vigor}_{ij} + a_j, \qquad
 a_j \sim \text{Normal}(0, \sigma_a^2)\]</span></p>
-<p>The structured covariance lives on the log scale. The linear predictors <span class="math inline">\(\eta_{ij} = \log\lambda_{ij}\)</span> have the same block-diagonal covariance as a Normal random intercept model, <span class="math inline">\(\sigma_a^2 ZZ^T\)</span> (trees in a stand share <span class="math inline">\(a_j\)</span>), but with no <span class="math inline">\(\sigma_e^2 I\)</span> term. Given <span class="math inline">\(a_j\)</span>, the counts are independent Poisson draws, and the Poisson variance does the job of the residual variance.</p>
-<p>Averaging over <span class="math inline">\(a_j\)</span>, a count whose linear predictor is <span class="math inline">\(\beta_0 + \beta_1 x\)</span> has</p>
-<p><span class="math display">\[\mu = E(y) = e^{\beta_0 + \beta_1 x + \sigma_a^2/2}, \qquad
+<p>The structured covariance lives on the log scale. The linear
+predictors <span class="math inline">\(\eta_{ij} =
+\log\lambda_{ij}\)</span> have the same block-diagonal covariance as a
+Normal random intercept model, <span class="math inline">\(\sigma_a^2
+ZZ^T\)</span> (trees in a stand share <span
+class="math inline">\(a_j\)</span>), but with no <span
+class="math inline">\(\sigma_e^2 I\)</span> term. Given <span
+class="math inline">\(a_j\)</span>, the counts are independent Poisson
+draws, and the Poisson variance does the job of the residual
+variance.</p>
+<p>Averaging over <span class="math inline">\(a_j\)</span>, a count
+whose linear predictor is <span class="math inline">\(\beta_0 + \beta_1
+x\)</span> has</p>
+<p><span class="math display">\[\mu = E(y) = e^{\beta_0 + \beta_1 x +
+\sigma_a^2/2}, \qquad
 \text{Var}(y) = \mu + \mu^2\left(e^{\sigma_a^2} - 1\right)\]</span></p>
-<p>The first term is Poisson variance; the second is extra variance from the random effect. Two trees in the same stand covary by <span class="math inline">\(\mu_1\mu_2(e^{\sigma_a^2} - 1)\)</span>, and trees in different stands are independent. So the counts still have a block-diagonal covariance matrix, but they aren't multivariate normal, and their joint distribution has no closed form. Unlike the Normal case, knowing the mean and covariance doesn't give us the likelihood.</p>
+<p>The first term is Poisson variance; the second is extra variance from
+the random effect. Two trees in the same stand covary by <span
+class="math inline">\(\mu_1\mu_2(e^{\sigma_a^2} - 1)\)</span>, and trees
+in different stands are independent. So the counts still have a
+block-diagonal covariance matrix, but they aren’t multivariate normal,
+and their joint distribution has no closed form. Unlike the Normal case,
+knowing the mean and covariance doesn’t give us the likelihood.</p>
 <pre class="r"><code>mu_glmm &lt;- exp(1.5 + 0.5^2 / 2)               # vigor 0, beta0 = 1.5, sigma_a = 0.5
 moments &lt;- c(mean = mu_glmm, var = mu_glmm + mu_glmm^2 * (exp(0.5^2) - 1), cov = mu_glmm^2 * (exp(0.5^2) - 1))
 
@@ -1576,8 +2060,14 @@ rbind(formula = moments, simulation = c(mean(y_tree1), var(y_tree1), cov(y_tree1
 <pre><code>##                mean      var      cov
 ## formula    5.078419 12.40353 7.325112
 ## simulation 5.094710 12.57773 7.466926</code></pre>
-<p>At average vigor, with the values simulated below (<span class="math inline">\(\beta_0 = 1.5\)</span>, <span class="math inline">\(\sigma_a = 0.5\)</span>), a count has mean 5.1 but variance 12.4 (a Poisson would have variance equal to its mean), and two trees in one stand have correlation 0.59.</p>
-<p>Each stand's likelihood is a one-dimensional integral over <span class="math inline">\(a_j\)</span>, and <code>integrate()</code> can do it numerically:</p>
+<p>At average vigor, with the values simulated below (<span
+class="math inline">\(\beta_0 = 1.5\)</span>, <span
+class="math inline">\(\sigma_a = 0.5\)</span>), a count has mean 5.1 but
+variance 12.4 (a Poisson would have variance equal to its mean), and two
+trees in one stand have correlation 0.59.</p>
+<p>Each stand’s likelihood is a one-dimensional integral over <span
+class="math inline">\(a_j\)</span>, and <code>integrate()</code> can do
+it numerically:</p>
 <pre class="r"><code>set.seed(12)
 cones &lt;- data.frame(stand = factor(rep(stand_names, each = 8)),
                     vigor = round(rnorm(96), 2))
@@ -1606,18 +2096,47 @@ rbind(integrate = c(fit_glmm$par[1:2], exp(fit_glmm$par[3]), -fit_glmm$value),
 <pre><code>##           (Intercept)     vigor (Intercept)          
 ## integrate    1.550849 0.3819203   0.5424088 -225.5694
 ## glmmTMB      1.548197 0.3820485   0.5422583 -225.5823</code></pre>
-<p>The estimates agree to about two decimals; <code>glmmTMB</code>'s Laplace approximation is close to the numerical integral here. A random slope would make each stand's integral two-dimensional, and the cost of grid-based integration grows with the number of grid points raised to the number of random effects per group. That's why packages approximate the integral, and why Bayesian samplers, which skip it, are popular for complex hierarchical models. For other count and proportion models (negative binomial, zero-inflated, binomial with trials) in <code>lme4</code> and <code>glmmTMB</code>, see the <a href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">mixed models handout</a>.</p>
+<p>The estimates agree to about two decimals; <code>glmmTMB</code>’s
+Laplace approximation is close to the numerical integral here. A random
+slope would make each stand’s integral two-dimensional, and the cost of
+grid-based integration grows with the number of grid points raised to
+the number of random effects per group. That’s why packages approximate
+the integral, and why Bayesian samplers, which skip it, are popular for
+complex hierarchical models. For other count and proportion models
+(negative binomial, zero-inflated, binomial with trials) in
+<code>lme4</code> and <code>glmmTMB</code>, see the <a
+href="lecture_notes/NOTES_Reference_MixedModelSyntax.pdf">mixed models
+handout</a>.</p>
 </div>
 </div>
 <div id="bayesian-hierarchical" class="section level1">
 <h1>Bayesian hierarchical models</h1>
-<p>The Bayesian version of these models (partial pooling, priors for a covariance matrix, the random slope model in Stan and <code>brms</code>) is on the <a href="Week13_HierarchicalModelsAndGAMs.html#bayesian-hierarchical">Week 13 page</a>.</p>
+<p>The Bayesian version of these models (partial pooling, priors for a
+covariance matrix, the random slope model in Stan and <code>brms</code>)
+is on the <a
+href="Week13_HierarchicalModelsAndGAMs.html#bayesian-hierarchical">Week
+13 page</a>.</p>
 </div>
-<div class="footnotes">
+<div class="footnotes footnotes-end-of-document">
 <hr />
 <ol>
-<li id="fn1"><p>Higher orders add terms: AR(<span class="math inline">\(p\)</span>) uses the last <span class="math inline">\(p\)</span> errors, MA(<span class="math inline">\(q\)</span>) the last <span class="math inline">\(q\)</span> shocks, and ARMA(<span class="math inline">\(p\)</span>, <span class="math inline">\(q\)</span>) both. These are the building blocks of ARIMA models; Hyndman and Athanasopoulos, <a href="https://otexts.com/fpp3/arima.html"><em>Forecasting: Principles and Practice</em></a> (3rd ed., chapter 9, free online), covers them and the identification rules below in more detail. The rules assume a stationary series, so apply them to residuals after removing trends and covariate effects.<a href="#fnref1">↩</a></p></li>
-<li id="fn2"><p>So an MA(1) lag-1 correlation can never exceed 0.5 (its maximum, at <span class="math inline">\(\theta = 1\)</span>). A lag-1 correlation of 0.7 that drops to near zero at lag 2 isn't MA(1); look at higher orders.<a href="#fnref2">↩</a></p></li>
+<li id="fn1"><p>Higher orders add terms: AR(<span
+class="math inline">\(p\)</span>) uses the last <span
+class="math inline">\(p\)</span> errors, MA(<span
+class="math inline">\(q\)</span>) the last <span
+class="math inline">\(q\)</span> shocks, and ARMA(<span
+class="math inline">\(p\)</span>, <span
+class="math inline">\(q\)</span>) both. These are the building blocks of
+ARIMA models; Hyndman and Athanasopoulos, <a
+href="https://otexts.com/fpp3/arima.html"><em>Forecasting: Principles
+and Practice</em></a> (3rd ed., chapter 9, free online), covers them and
+the identification rules below in more detail. The rules assume a
+stationary series, so apply them to residuals after removing trends and
+covariate effects.<a href="#fnref1" class="footnote-back">↩︎</a></p></li>
+<li id="fn2"><p>So an MA(1) lag-1 correlation can never exceed 0.5 (its
+maximum, at <span class="math inline">\(\theta = 1\)</span>). A lag-1
+correlation of 0.7 that drops to near zero at lag 2 isn’t MA(1); look at
+higher orders.<a href="#fnref2" class="footnote-back">↩︎</a></p></li>
 </ol>
 </div>
 

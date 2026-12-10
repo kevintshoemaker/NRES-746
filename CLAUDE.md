@@ -304,14 +304,22 @@ Root-level `Week<N>_<Topic>.Rmd` (model:
 - **Code:** demo code in visible chunks; figure helpers and
   figure-only code in `echo = FALSE` chunks. Numbers in the prose come
   from inline R.
-- **Markdown tables** (Nov. 29): when any row of a pipe table is
-  longer than a text line, pandoc 1.17 sets the column widths from the
-  number of dashes in the separator line, so `|:--|:--|` gives a table
-  about 15-20% of the page width, squeezed and hard to read. Write
-  separator lines whose dashes total about 72 characters, split in
-  proportion to the columns (`|:---------------|:-------...|`). After
-  rendering, `grep '<table style="width'` in the HTML should find
-  nothing below 100%. The `flatly` theme draws tables with no lines;
+- **Tables** (Dec. 10): no hand-written pipe tables in any `.Rmd`
+  (web pages, handouts, keys, reference notes; the instructor finds
+  them hard to read and edit). Write the table as a
+  `tibble::tribble()` in an `echo=FALSE` chunk piped to `md_table()`
+  (`rcode/md_table.R`, sourced in the setup chunk with a path relative
+  to the file: `rcode/`, `../rcode/`, `../../rcode/`). It emits a pipe
+  table, so math, code spans, and links in cells still go through
+  pandoc. Cells with a backslash are raw strings (`r"($\sigma_e$)"`).
+  Short tables go one row per line with aligned columns; long ones one
+  cell per line with a blank line between rows. `widths =` gives the
+  relative column widths (it sets the number of dashes in the
+  separator, which pandoc uses once any row is longer than a text
+  line); `align =` is `"l"`, `"c"`, or `"r"`. All 22 tables outside
+  the archive folders were converted Dec. 10 and checked cell for
+  cell. After rendering, `grep '<table style="width'` in the HTML
+  should find nothing below 100%. The `flatly` theme draws tables with no lines;
   the Week 15 page adds row rules with a `<style>` block at the top
   (that page only; site-wide via `styles.css` was offered, not
   requested).
@@ -612,6 +620,26 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 # Development status (update at the end of each thread)
 
 Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2 and Dec. 7, pushed, no as-taught report yet; Week 1-9 pages built after the fact).
+
+- **End-of-semester check (Dec. 10):** every local link and anchor
+  in the rendered site pages and in the active `.Rmd`, script, and
+  `_site.yml` sources resolves (the only faults were three links on
+  the homepage with no `https://` or `mailto:`, fixed). Weekly-page
+  YAML, footer, companion-script links, keys, PDFs, and tracked
+  figures are consistent. Tables were converted to tribbles (see
+  "Tables" under "Weekly web page"). Re-rendered under pandoc 3.14:
+  `index`, Weeks 9 and 12-16, `Bonus_SmoothsAndCovariance`, and nine
+  PDFs (Lab 1 Act 1, the Week 1 diagnostic and Week 8 Newton WODs,
+  their keys, and the AIC, delta-method, and likelihood-theory
+  reference notes). Compared with the pandoc 1.17 output: header
+  anchors, table and footnote counts, and all numbers are unchanged
+  (two elapsed-time values differ); pandoc 3.14 gives curly quotes,
+  turns `--` into an en dash, and now renders bold that 1.17 left as
+  literal asterisks in one Week 13 passage. Weeks 1-8, 10, 11, and the
+  other two bonus pages still carry pandoc 1.17 HTML. Early WODs
+  (Weeks 1-5) keep the older `NRES 746 -- Week N` header form. The
+  instructor asked about leaving R Markdown; the advice given was
+  Quarto, next summer, not before (nothing decided).
 
 - **Week 16 (Mon., Dec. 7 only), built Nov. 25, revised Dec. 2, not
   yet taught:** course wrap-up. Tuesday is project presentations, no

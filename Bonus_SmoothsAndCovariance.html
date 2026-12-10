@@ -14,6 +14,7 @@
 
 <title>Bonus: Smooths and Correlated Errors, Two Views of One Model</title>
 
+<script src="site_libs/header-attrs-2.29/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/flatly.min.css" rel="stylesheet" />
@@ -619,7 +620,8 @@ div.tocify {
 
 
 
-<h1 class="title toc-ignore">Bonus: Smooths and Correlated Errors, Two Views of One Model</h1>
+<h1 class="title toc-ignore">Bonus: Smooths and Correlated Errors, Two
+Views of One Model</h1>
 <h4 class="author">NRES 746</h4>
 <h4 class="date">Fall 2026</h4>
 
@@ -627,40 +629,95 @@ div.tocify {
 
 
 <p><a href="#ai-use">How this page was made</a></p>
-<p>This is a supplemental page: its material may not be covered in class. R code from this page is also in the <a href="lecture_notes/CODE_Bonus_SmoothsAndCovariance.R">companion script</a>. Packages: <code>mvtnorm</code>, <code>lme4</code>, <code>nlme</code>, <code>mgcv</code>. Background: the random intercept and its covariance matrix (<a href="Week11_LinearModelsAndVariance.html#random-intercept">Week 11</a>), penalized splines (<a href="Week13_HierarchicalModelsAndGAMs.html#penalty">Week 13</a>), and Gaussian processes over a map (<a href="Week14_SpatialRegression.html#gp-space">Week 14</a>).</p>
+<p>This is a supplemental page: its material may not be covered in
+class. R code from this page is also in the <a
+href="lecture_notes/CODE_Bonus_SmoothsAndCovariance.R">companion
+script</a>. Packages: <code>mvtnorm</code>, <code>lme4</code>,
+<code>nlme</code>, <code>mgcv</code>. Background: the random intercept
+and its covariance matrix (<a
+href="Week11_LinearModelsAndVariance.html#random-intercept">Week
+11</a>), penalized splines (<a
+href="Week13_HierarchicalModelsAndGAMs.html#penalty">Week 13</a>), and
+Gaussian processes over a map (<a
+href="Week14_SpatialRegression.html#gp-space">Week 14</a>).</p>
 <div id="two-views" class="section level1">
 <h1>Two ways to write the same model</h1>
-<p>When observations close together in time or space are more alike than the covariates explain, a model can say so in two ways. It can let the expected response bend with time or location (a smooth), or it can leave the mean simple and let the errors of nearby observations covary (a structured covariance matrix). This page shows that for normal data the two are often one model written two ways, and then where they stop being the same.</p>
+<p>When observations close together in time or space are more alike than
+the covariates explain, a model can say so in two ways. It can let the
+expected response bend with time or location (a smooth), or it can leave
+the mean simple and let the errors of nearby observations covary (a
+structured covariance matrix). This page shows that for normal data the
+two are often one model written two ways, and then where they stop being
+the same.</p>
 <div id="big-picture" class="section level2">
 <h2>1. Big picture</h2>
 <p><img src="Bonus_SmoothsAndCovariance_files/figure-html/workflow-1.png" width="1750" style="display: block; margin: auto;" /></p>
-<p>This page is about the MODELS box: how to write down dependence among observations. Two names recur in the literature.<a href="#fn1" class="footnoteRef" id="fnref1"><sup>1</sup></a></p>
+<p>This page is about the MODELS box: how to write down dependence among
+observations. Two names recur in the literature.<a href="#fn1"
+class="footnote-ref" id="fnref1"><sup>1</sup></a></p>
 <ul>
-<li>A <strong>first-order</strong> representation models the expectation. Nearby observations are alike because the mean curve or surface passes close to both of them. Splines, GAM smooths, and random effects written into the mean all work this way.</li>
-<li>A <strong>second-order</strong> representation models the covariance. The mean is a plain regression, and nearby observations are alike because their errors are correlated. AR(1) errors, <code>corExp()</code> in <code>gls()</code>, and the matrix <span class="math inline">\(V\)</span> from <a href="Week11_LinearModelsAndVariance.html#variance">Week 11</a> work this way.</li>
+<li>A <strong>first-order</strong> representation models the
+expectation. Nearby observations are alike because the mean curve or
+surface passes close to both of them. Splines, GAM smooths, and random
+effects written into the mean all work this way.</li>
+<li>A <strong>second-order</strong> representation models the
+covariance. The mean is a plain regression, and nearby observations are
+alike because their errors are correlated. AR(1) errors,
+<code>corExp()</code> in <code>gls()</code>, and the matrix <span
+class="math inline">\(V\)</span> from <a
+href="Week11_LinearModelsAndVariance.html#variance">Week 11</a> work
+this way.</li>
 </ul>
-<p>Cressie put the point in one line: one person's covariance structure may be another person's mean structure.<a href="#fn2" class="footnoteRef" id="fnref2"><sup>2</sup></a></p>
-<p>The common form behind both is a linear model with an extra set of basis functions <span class="math inline">\(B\)</span> (one column per function, one row per observation) whose weights <span class="math inline">\(\gamma\)</span> get a normal prior:<a href="#fn3" class="footnoteRef" id="fnref3"><sup>3</sup></a></p>
-<p><span class="math display">\[
-\mathbf{y} = X\boldsymbol\beta + B\boldsymbol\gamma + \boldsymbol\varepsilon,
+<p>Cressie put the point in one line: one person’s covariance structure
+may be another person’s mean structure.<a href="#fn2"
+class="footnote-ref" id="fnref2"><sup>2</sup></a></p>
+<p>The common form behind both is a linear model with an extra set of
+basis functions <span class="math inline">\(B\)</span> (one column per
+function, one row per observation) whose weights <span
+class="math inline">\(\gamma\)</span> get a normal prior:<a href="#fn3"
+class="footnote-ref" id="fnref3"><sup>3</sup></a></p>
+<p><span class="math display">\[\mathbf{y} = X\boldsymbol\beta +
+B\boldsymbol\gamma + \boldsymbol\varepsilon,
 \qquad \boldsymbol\gamma \sim N(\mathbf{0},\ \Sigma_\gamma),
-\qquad \boldsymbol\varepsilon \sim N(\mathbf{0},\ \sigma_e^2 I).
-\]</span></p>
-<p>Read it <strong>conditionally</strong> (hold <span class="math inline">\(\boldsymbol\gamma\)</span> fixed) and the mean bends while the errors stay independent:</p>
-<p><span class="math display">\[
-E[\mathbf{y} \mid \boldsymbol\gamma] = X\boldsymbol\beta + B\boldsymbol\gamma,
-\qquad \text{Var}(\mathbf{y} \mid \boldsymbol\gamma) = \sigma_e^2 I.
-\]</span></p>
-<p>Read it <strong>marginally</strong> (average over <span class="math inline">\(\boldsymbol\gamma\)</span>) and the mean is flat while the errors covary:</p>
-<p><span class="math display">\[
-E[\mathbf{y}] = X\boldsymbol\beta,
-\qquad \text{Var}(\mathbf{y}) = V = B\,\Sigma_\gamma B^T + \sigma_e^2 I.
-\]</span></p>
-<p>The second line follows from the variance of a linear combination: if <span class="math inline">\(\boldsymbol\gamma\)</span> has covariance <span class="math inline">\(\Sigma_\gamma\)</span>, then <span class="math inline">\(B\boldsymbol\gamma\)</span> has covariance <span class="math inline">\(B\Sigma_\gamma B^T\)</span>, and the independent noise adds <span class="math inline">\(\sigma_e^2\)</span> to the diagonal. A sum of normal variables is normal, so the marginal model is <span class="math inline">\(\mathbf{y} \sim N(X\boldsymbol\beta, V)\)</span> exactly. The same <span class="math inline">\(\boldsymbol\beta\)</span> maximizes both, and the best guess of the smooth <span class="math inline">\(B\boldsymbol\gamma\)</span> from the conditional view equals the kriging prediction from the marginal view. The sections below check each claim with numbers.</p>
+\qquad \boldsymbol\varepsilon \sim N(\mathbf{0},\ \sigma_e^2
+I).\]</span></p>
+<p>Read it <strong>conditionally</strong> (hold <span
+class="math inline">\(\boldsymbol\gamma\)</span> fixed) and the mean
+bends while the errors stay independent:</p>
+<p><span class="math display">\[E[\mathbf{y} \mid \boldsymbol\gamma] =
+X\boldsymbol\beta + B\boldsymbol\gamma,
+\qquad \text{Var}(\mathbf{y} \mid \boldsymbol\gamma) = \sigma_e^2
+I.\]</span></p>
+<p>Read it <strong>marginally</strong> (average over <span
+class="math inline">\(\boldsymbol\gamma\)</span>) and the mean is flat
+while the errors covary:</p>
+<p><span class="math display">\[E[\mathbf{y}] = X\boldsymbol\beta,
+\qquad \text{Var}(\mathbf{y}) = V = B\,\Sigma_\gamma B^T + \sigma_e^2
+I.\]</span></p>
+<p>The second line follows from the variance of a linear combination: if
+<span class="math inline">\(\boldsymbol\gamma\)</span> has covariance
+<span class="math inline">\(\Sigma_\gamma\)</span>, then <span
+class="math inline">\(B\boldsymbol\gamma\)</span> has covariance <span
+class="math inline">\(B\Sigma_\gamma B^T\)</span>, and the independent
+noise adds <span class="math inline">\(\sigma_e^2\)</span> to the
+diagonal. A sum of normal variables is normal, so the marginal model is
+<span class="math inline">\(\mathbf{y} \sim N(X\boldsymbol\beta,
+V)\)</span> exactly. The same <span
+class="math inline">\(\boldsymbol\beta\)</span> maximizes both, and the
+best guess of the smooth <span
+class="math inline">\(B\boldsymbol\gamma\)</span> from the conditional
+view equals the kriging prediction from the marginal view. The sections
+below check each claim with numbers.</p>
 </div>
 <div id="random-intercept" class="section level2">
 <h2>2. A random intercept, both ways</h2>
-<p>The smallest case is a random intercept. Here <span class="math inline">\(B\)</span> is the matrix <span class="math inline">\(Z\)</span> of group indicators (a 1 in column <span class="math inline">\(j\)</span> when the observation is from group <span class="math inline">\(j\)</span>), and <span class="math inline">\(\Sigma_\gamma = \sigma_a^2 I\)</span>. Take log Bd loads from 5 frogs in each of 4 ponds:</p>
+<p>The smallest case is a random intercept. Here <span
+class="math inline">\(B\)</span> is the matrix <span
+class="math inline">\(Z\)</span> of group indicators (a 1 in column
+<span class="math inline">\(j\)</span> when the observation is from
+group <span class="math inline">\(j\)</span>), and <span
+class="math inline">\(\Sigma_\gamma = \sigma_a^2 I\)</span>. Take log Bd
+loads from 5 frogs in each of 4 ponds:</p>
 <pre class="r"><code>set.seed(7)
 pond &lt;- factor(rep(LETTERS[1:4], each = 5))
 a_true &lt;- rnorm(4, 0, 0.8)
@@ -668,7 +725,11 @@ load &lt;- round(3 + a_true[pond] + rnorm(20, 0, 0.5), 1)
 tapply(load, pond, mean)</code></pre>
 <pre><code>##    A    B    C    D 
 ## 4.72 2.82 2.56 2.92</code></pre>
-<p><strong>Marginal view.</strong> Each frog's load is the grand mean plus correlated noise; two frogs share a covariance <span class="math inline">\(\sigma_a^2\)</span> when they come from the same pond and 0 otherwise. Fit by maximizing the multivariate normal likelihood:</p>
+<p><strong>Marginal view.</strong> Each frog’s load is the grand mean
+plus correlated noise; two frogs share a covariance <span
+class="math inline">\(\sigma_a^2\)</span> when they come from the same
+pond and 0 otherwise. Fit by maximizing the multivariate normal
+likelihood:</p>
 <pre class="r"><code>library(mvtnorm)
 Z &lt;- model.matrix(~ pond - 1)
 nll_ri &lt;- function(p) {
@@ -683,12 +744,17 @@ c(mu = mu_hat, sigma_a = sig_a, sigma_e = sig_e, logLik = -fit_ri$value)</code><
 <pre><code>##          mu     sigma_a     sigma_e      logLik 
 ##   3.2550003   0.8253632   0.5071983 -20.1138851</code></pre>
 <p><img src="Bonus_SmoothsAndCovariance_files/figure-html/ri-V-fig-1.png" width="384" style="display: block; margin: auto;" /></p>
-<p><strong>Conditional view.</strong> Each pond has its own mean, <span class="math inline">\(\mu + a_j\)</span>, and the frogs are independent around it. The prior <span class="math inline">\(a_j \sim N(0, \sigma_a^2)\)</span> becomes a penalty on the pond effects, so the estimates minimize</p>
-<p><span class="math display">\[
-\sum_i \bigl(y_i - \mu - a_{j[i]}\bigr)^2 + \lambda \sum_j a_j^2,
-\qquad \lambda = \sigma_e^2 / \sigma_a^2,
-\]</span></p>
-<p>which is ridge regression on the pond columns.<a href="#fn4" class="footnoteRef" id="fnref4"><sup>4</sup></a> With the variances from the marginal fit:</p>
+<p><strong>Conditional view.</strong> Each pond has its own mean, <span
+class="math inline">\(\mu + a_j\)</span>, and the frogs are independent
+around it. The prior <span class="math inline">\(a_j \sim N(0,
+\sigma_a^2)\)</span> becomes a penalty on the pond effects, so the
+estimates minimize</p>
+<p><span class="math display">\[\sum_i \bigl(y_i - \mu -
+a_{j[i]}\bigr)^2 + \lambda \sum_j a_j^2,
+\qquad \lambda = \sigma_e^2 / \sigma_a^2,\]</span></p>
+<p>which is ridge regression on the pond columns.<a href="#fn4"
+class="footnote-ref" id="fnref4"><sup>4</sup></a> With the variances
+from the marginal fit:</p>
 <pre class="r"><code>V_ri &lt;- sig_a^2 * Z %*% t(Z) + sig_e^2 * diag(20)
 lambda_ri &lt;- sig_e^2 / sig_a^2
 C &lt;- cbind(1, Z)
@@ -703,7 +769,12 @@ cbind(conditional = est[-1], marginal = drop(blup), lmer = ranef(m_ri)$pond[, 1]
 ## pondB  -0.4044533 -0.4044536 -0.4044534
 ## pondC  -0.6461956 -0.6461958 -0.6461956
 ## pondD  -0.3114756 -0.3114758 -0.3114756</code></pre>
-<p>The three columns agree to the sixth decimal, and the intercepts match too (3.255 conditional, 3.255 marginal). The conditional view shrinks each pond's mean toward the grand mean by the penalty <span class="math inline">\(\lambda\)</span> = 0.38; the marginal view gets the same shrinkage from the covariance.<a href="#fn5" class="footnoteRef" id="fnref5"><sup>5</sup></a></p>
+<p>The three columns agree to the sixth decimal, and the intercepts
+match too (3.255 conditional, 3.255 marginal). The conditional view
+shrinks each pond’s mean toward the grand mean by the penalty <span
+class="math inline">\(\lambda\)</span> = 0.38; the marginal view gets
+the same shrinkage from the covariance.<a href="#fn5"
+class="footnote-ref" id="fnref5"><sup>5</sup></a></p>
 </div>
 <div id="smooth-random" class="section level2">
 <h2>3. Smooths are random effects</h2>
@@ -716,28 +787,55 @@ D &lt;- abs(outer(yr, yr, &quot;-&quot;))
 field &lt;- drop(t(chol(25 * exp(-D / 6))) %*% rnorm(n))   # sigma_s 5, length-scale 6 yr
 day &lt;- round(120 - 3 * temp + field + rnorm(n, 0, 2))
 phen &lt;- data.frame(year, yr, temp, day)</code></pre>
-<p>The running example is a 40-year record of first-flowering dates for a desert annual, with the mean March temperature as the covariate. Flowering comes about 3 days earlier per degree in the simulation that made these data, and a slowly wandering component (weather patterns, seed bank dynamics, whatever the covariate misses) makes nearby years alike. March temperatures warm over the record too, so the covariate and the time trend overlap.</p>
+<p>The running example is a 40-year record of first-flowering dates for
+a desert annual, with the mean March temperature as the covariate.
+Flowering comes about 3 days earlier per degree in the simulation that
+made these data, and a slowly wandering component (weather patterns,
+seed bank dynamics, whatever the covariate misses) makes nearby years
+alike. March temperatures warm over the record too, so the covariate and
+the time trend overlap.</p>
 <p><img src="Bonus_SmoothsAndCovariance_files/figure-html/phen-fig-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>Ordinary regression gives a slope of -1.36 days per degree (SE 0.67), well short of the true value of -3. A run of years with late flowering happened to line up with cool springs, and <code>lm()</code> credits temperature for some of what the wandering component did.</p>
-<p>A GAM handles the wandering part with a smooth of year. Using the P-spline from <a href="Week13_HierarchicalModelsAndGAMs.html#penalty">Week 13</a> (20 B-spline basis functions, second-difference penalty) and fitting by maximum likelihood so the likelihoods below are comparable:<a href="#fn6" class="footnoteRef" id="fnref6"><sup>6</sup></a></p>
+<p>Ordinary regression gives a slope of -1.36 days per degree (SE 0.67),
+well short of the true value of -3. A run of years with late flowering
+happened to line up with cool springs, and <code>lm()</code> credits
+temperature for some of what the wandering component did.</p>
+<p>A GAM handles the wandering part with a smooth of year. Using the
+P-spline from <a
+href="Week13_HierarchicalModelsAndGAMs.html#penalty">Week 13</a> (20
+B-spline basis functions, second-difference penalty) and fitting by
+maximum likelihood so the likelihoods below are comparable:<a
+href="#fn6" class="footnote-ref" id="fnref6"><sup>6</sup></a></p>
 <pre class="r"><code>library(mgcv)
 g_ml &lt;- gam(day ~ temp + s(yr, bs = &quot;ps&quot;, k = 20), data = phen, method = &quot;ML&quot;)
 c(temp = coef(g_ml)[[&quot;temp&quot;]], lambda = g_ml$sp, edf = sum(g_ml$edf[-(1:2)]))</code></pre>
 <pre><code>##         temp lambda.s(yr)          edf 
 ##    -3.214443    42.443463     5.514259</code></pre>
-<p>The second-difference penalty doesn't touch straight lines (a line has zero second differences), so the smooth splits into two parts:</p>
+<p>The second-difference penalty doesn’t touch straight lines (a line
+has zero second differences), so the smooth splits into two parts:</p>
 <ul>
-<li>an <strong>unpenalized</strong> part, the functions the penalty can't see (here a linear trend in year), which act as ordinary fixed effects, and</li>
-<li>a <strong>penalized</strong> part whose coefficients, after a change of basis, are independent draws from <span class="math inline">\(N(0, \sigma_b^2)\)</span> with <span class="math inline">\(\sigma_b^2 = \sigma_e^2/\lambda\)</span>.</li>
+<li>an <strong>unpenalized</strong> part, the functions the penalty
+can’t see (here a linear trend in year), which act as ordinary fixed
+effects, and</li>
+<li>a <strong>penalized</strong> part whose coefficients, after a change
+of basis, are independent draws from <span class="math inline">\(N(0,
+\sigma_b^2)\)</span> with <span class="math inline">\(\sigma_b^2 =
+\sigma_e^2/\lambda\)</span>.</li>
 </ul>
-<p><code>mgcv</code> will do the change of basis for us:<a href="#fn7" class="footnoteRef" id="fnref7"><sup>7</sup></a></p>
+<p><code>mgcv</code> will do the change of basis for us:<a href="#fn7"
+class="footnote-ref" id="fnref7"><sup>7</sup></a></p>
 <pre class="r"><code>sm &lt;- smoothCon(s(yr, bs = &quot;ps&quot;, k = 20), data = phen, absorb.cons = TRUE)[[1]]
 re &lt;- smooth2random(sm, names(phen), type = 2)
 Xf &lt;- re$Xf          # unpenalized part
 Xr &lt;- re$rand[[1]]   # penalized part: coefficients iid N(0, sigma_b^2)
 c(ncol(Xf), ncol(Xr))</code></pre>
 <pre><code>## [1]  1 18</code></pre>
-<p>That is 1 unpenalized column (the linear trend; the intercept went into the model's own intercept) and 18 penalized ones. Now fit the marginal model with the penalized part moved into the covariance, <span class="math inline">\(V = \sigma_b^2 X_r X_r^T + \sigma_e^2 I\)</span>, and the unpenalized part kept in the mean. For given variances the best <span class="math inline">\(\boldsymbol\beta\)</span> is the GLS estimate, so the search is over the two SDs only:</p>
+<p>That is 1 unpenalized column (the linear trend; the intercept went
+into the model’s own intercept) and 18 penalized ones. Now fit the
+marginal model with the penalized part moved into the covariance, <span
+class="math inline">\(V = \sigma_b^2 X_r X_r^T + \sigma_e^2 I\)</span>,
+and the unpenalized part kept in the mean. For given variances the best
+<span class="math inline">\(\boldsymbol\beta\)</span> is the GLS
+estimate, so the search is over the two SDs only:</p>
 <pre class="r"><code>X_gam &lt;- cbind(1, phen$temp, Xf)
 nll_gam &lt;- function(q) {
   V &lt;- exp(2 * q[1]) * Xr %*% t(Xr) + exp(2 * q[2]) * diag(n)
@@ -751,18 +849,35 @@ b_gm &lt;- solve(t(X_gam) %*% solve(V_gm, X_gam), t(X_gam) %*% solve(V_gm, phen$
 c(temp = b_gm[2], lambda = sd_gm[2]^2 / sd_gm[1]^2)</code></pre>
 <pre><code>##      temp    lambda 
 ## -3.214439 42.439831</code></pre>
-<p>The marginal model's <span class="math inline">\(\sigma_e^2/\sigma_b^2\)</span> is 42.44, the GAM's smoothing parameter is 42.44, and both give a temperature slope of -3.21. The smoothing parameter of a GAM is a ratio of two variances, and choosing it by ML or REML is the same job as estimating a variance component in a mixed model.<a href="#fn8" class="footnoteRef" id="fnref8"><sup>8</sup></a></p>
-<p>The equivalence runs the other way too. Any <code>lme()</code>, <code>lmer()</code>, or <code>glmmTMB()</code> fit with random effects <span class="math inline">\(\mathbf{u} \sim N(0, \sigma^2 I)\)</span> is a penalized regression with penalty <span class="math inline">\(\lambda \mathbf{u}^T\mathbf{u}\)</span>, which is why <code>mgcv</code> can fit random intercepts as smooths (<code>s(pond, bs = &quot;re&quot;)</code>).</p>
+<p>The marginal model’s <span
+class="math inline">\(\sigma_e^2/\sigma_b^2\)</span> is 42.44, the GAM’s
+smoothing parameter is 42.44, and both give a temperature slope of
+-3.21. The smoothing parameter of a GAM is a ratio of two variances, and
+choosing it by ML or REML is the same job as estimating a variance
+component in a mixed model.<a href="#fn8" class="footnote-ref"
+id="fnref8"><sup>8</sup></a></p>
+<p>The equivalence runs the other way too. Any <code>lme()</code>,
+<code>lmer()</code>, or <code>glmmTMB()</code> fit with random effects
+<span class="math inline">\(\mathbf{u} \sim N(0, \sigma^2 I)\)</span> is
+a penalized regression with penalty <span class="math inline">\(\lambda
+\mathbf{u}^T\mathbf{u}\)</span>, which is why <code>mgcv</code> can fit
+random intercepts as smooths (<code>s(pond, bs = "re")</code>).</p>
 <blockquote>
-<p><strong>Question:</strong> The P-spline penalty leaves straight lines alone. If you used a first-difference penalty instead, which functions would be unpenalized, and which part of the smooth would move between the mean and the covariance?</p>
+<p><strong>Question:</strong> The P-spline penalty leaves straight lines
+alone. If you used a first-difference penalty instead, which functions
+would be unpenalized, and which part of the smooth would move between
+the mean and the covariance?</p>
 </blockquote>
 </div>
 <div id="cov-smooth" class="section level2">
 <h2>4. Covariance functions are smooths</h2>
-<p>Now start from the other end. The marginal model uses an exponential covariance over years (the continuous-time version of AR(1)), exactly as on the <a href="Week14_SpatialRegression.html#gp-space">Week 14 page</a> but in one dimension:</p>
-<p><span class="math display">\[
-V_{st} = \sigma_s^2 \exp\!\left(-\frac{|t_s - t_t|}{\ell}\right) + \sigma_e^2\,\mathbb{1}[s = t].
-\]</span></p>
+<p>Now start from the other end. The marginal model uses an exponential
+covariance over years (the continuous-time version of AR(1)), exactly as
+on the <a href="Week14_SpatialRegression.html#gp-space">Week 14 page</a>
+but in one dimension:</p>
+<p><span class="math display">\[V_{st} = \sigma_s^2
+\exp\!\left(-\frac{|t_s - t_t|}{\ell}\right) + \sigma_e^2\,\mathbb{1}[s
+= t].\]</span></p>
 <pre class="r"><code>X &lt;- cbind(1, phen$temp)
 nll_exp &lt;- function(p) {
   V &lt;- exp(2 * p[3]) * exp(-D / exp(p[4])) + exp(2 * p[5]) * diag(n)
@@ -777,19 +892,33 @@ c(temp = pe[[2]], SE = se_exp[[2]], sigma_s = sig_s, ell = ell, sigma_e = sig_e2
   logLik = -fit_exp$value)</code></pre>
 <pre><code>##         temp           SE      sigma_s          ell      sigma_e       logLik 
 ##   -2.9230842    0.7328412    3.8634788    6.0831916    2.0330558 -103.2984962</code></pre>
-<p>The temperature slope is -2.92 (SE 0.73), close to the truth, with <span class="math inline">\(\hat\ell\)</span> = 6.1 years.<a href="#fn9" class="footnoteRef" id="fnref9"><sup>9</sup></a></p>
-<p>Where is the smooth? Any covariance matrix can be factored into basis functions. The eigendecomposition <span class="math inline">\(K = U\Lambda U^T\)</span> of the field's covariance matrix <span class="math inline">\(K = \sigma_s^2\exp(-D/\ell)\)</span> gives</p>
-<p><span class="math display">\[
-K = (U\Lambda^{1/2})(U\Lambda^{1/2})^T = B B^T,
-\qquad B = U\Lambda^{1/2},
-\]</span></p>
-<p>so the field is <span class="math inline">\(B\boldsymbol\gamma\)</span> with <span class="math inline">\(\boldsymbol\gamma \sim N(\mathbf{0}, I)\)</span>: 40 basis functions over the years, with independent standard normal weights.<a href="#fn10" class="footnoteRef" id="fnref10"><sup>10</sup></a> Here are the first six columns of <span class="math inline">\(B\)</span>:</p>
+<p>The temperature slope is -2.92 (SE 0.73), close to the truth, with
+<span class="math inline">\(\hat\ell\)</span> = 6.1 years.<a href="#fn9"
+class="footnote-ref" id="fnref9"><sup>9</sup></a></p>
+<p>Where is the smooth? Any covariance matrix can be factored into basis
+functions. The eigendecomposition <span class="math inline">\(K =
+U\Lambda U^T\)</span> of the field’s covariance matrix <span
+class="math inline">\(K = \sigma_s^2\exp(-D/\ell)\)</span> gives</p>
+<p><span class="math display">\[K = (U\Lambda^{1/2})(U\Lambda^{1/2})^T =
+B B^T,
+\qquad B = U\Lambda^{1/2},\]</span></p>
+<p>so the field is <span
+class="math inline">\(B\boldsymbol\gamma\)</span> with <span
+class="math inline">\(\boldsymbol\gamma \sim N(\mathbf{0}, I)\)</span>:
+40 basis functions over the years, with independent standard normal
+weights.<a href="#fn10" class="footnote-ref"
+id="fnref10"><sup>10</sup></a> Here are the first six columns of <span
+class="math inline">\(B\)</span>:</p>
 <pre class="r"><code>K &lt;- sig_s^2 * exp(-D / ell)
 eg &lt;- eigen(K, symmetric = TRUE)
 B &lt;- eg$vectors %*% diag(sqrt(eg$values))
 share &lt;- cumsum(eg$values) / sum(eg$values)</code></pre>
 <p><img src="Bonus_SmoothsAndCovariance_files/figure-html/eigen-fig-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>They look like the basis functions of a spline, wiggling faster as the index rises, and the first ones carry most of the variance: 5 of them hold 74% of the field's variance and 10 hold 87%. Fit the conditional model with these columns, penalizing their weights by the <span class="math inline">\(N(0, 1)\)</span> prior:</p>
+<p>They look like the basis functions of a spline, wiggling faster as
+the index rises, and the first ones carry most of the variance: 5 of
+them hold 74% of the field’s variance and 10 hold 87%. Fit the
+conditional model with these columns, penalizing their weights by the
+<span class="math inline">\(N(0, 1)\)</span> prior:</p>
 <pre class="r"><code>C &lt;- cbind(X, B)
 P &lt;- diag(c(0, 0, rep(sig_e2^2, n)))   # penalty sigma_e^2 * gamma&#39;gamma
 est_c &lt;- solve(t(C) %*% C + P, t(C) %*% phen$day)
@@ -801,8 +930,13 @@ c(temp_conditional = est_c[2], temp_marginal = b_gls[2],
 <pre><code>##     temp_conditional        temp_marginal max_curve_difference 
 ##        -2.923239e+00        -2.923239e+00         3.008260e-12</code></pre>
 <p><img src="Bonus_SmoothsAndCovariance_files/figure-html/krig-fig-1.png" width="672" style="display: block; margin: auto;" /></p>
-<p>The slope and the fitted curve are the same to rounding error. The covariance model fit by <code>gls()</code> has a smooth inside it, built from the eigenvectors of its own covariance matrix.</p>
-<p>Keeping only the first <span class="math inline">\(k\)</span> columns gives a <strong>low-rank</strong> version: the covariance becomes <span class="math inline">\(B_kB_k^T + \sigma_e^2 I\)</span>, which is cheaper to work with and loses little when the eigenvalues fall off fast.</p>
+<p>The slope and the fitted curve are the same to rounding error. The
+covariance model fit by <code>gls()</code> has a smooth inside it, built
+from the eigenvectors of its own covariance matrix.</p>
+<p>Keeping only the first <span class="math inline">\(k\)</span> columns
+gives a <strong>low-rank</strong> version: the covariance becomes <span
+class="math inline">\(B_kB_k^T + \sigma_e^2 I\)</span>, which is cheaper
+to work with and loses little when the eigenvalues fall off fast.</p>
 <pre class="r"><code>low_rank &lt;- t(sapply(c(3, 5, 10, 20, 40), function(k) {
   Bk &lt;- B[, seq_len(k), drop = FALSE]
   Vk &lt;- Bk %*% t(Bk) + sig_e2^2 * diag(n)
@@ -817,8 +951,20 @@ round(low_rank, 3)</code></pre>
 ## [3,] 10          0.871 -2.826 -104.304
 ## [4,] 20          0.947 -3.009 -103.801
 ## [5,] 40          1.000 -2.923 -103.298</code></pre>
-<p>Thin plate regression splines in <code>mgcv</code>, Hilbert space approximate GPs in <code>brms</code>, and the SPDE meshes of <a href="Week14_SpatialRegression.html#mesh">Week 14</a> are all ways of choosing a small <span class="math inline">\(B\)</span> whose <span class="math inline">\(BB^T\)</span> is close to a target covariance.<a href="#fn11" class="footnoteRef" id="fnref11"><sup>11</sup></a></p>
-<p>The widget below fits the flowering residuals (dates minus the temperature effect, with <span class="math inline">\(\boldsymbol\beta\)</span> held at the exponential model's estimate) from both sides at once. The left panel is the conditional view: the posterior mean of the field and the weighted basis functions it is built from. The right panel is the marginal view: the covariance matrix those same functions imply, and one row of it against the exact kernel.</p>
+<p>Thin plate regression splines in <code>mgcv</code>, Hilbert space
+approximate GPs in <code>brms</code>, and the SPDE meshes of <a
+href="Week14_SpatialRegression.html#mesh">Week 14</a> are all ways of
+choosing a small <span class="math inline">\(B\)</span> whose <span
+class="math inline">\(BB^T\)</span> is close to a target covariance.<a
+href="#fn11" class="footnote-ref" id="fnref11"><sup>11</sup></a></p>
+<p>The widget below fits the flowering residuals (dates minus the
+temperature effect, with <span
+class="math inline">\(\boldsymbol\beta\)</span> held at the exponential
+model’s estimate) from both sides at once. The left panel is the
+conditional view: the posterior mean of the field and the weighted basis
+functions it is built from. The right panel is the marginal view: the
+covariance matrix those same functions imply, and one row of it against
+the exact kernel.</p>
 <div class="w746sc" id="scw">
 <style>
 .w746sc{--ink:#222;--ink2:#555;--muted:#8a8a8a;--card:#f4f4f2;font-family:inherit;margin:1em 0 1.5em;max-width:860px}
@@ -973,16 +1119,29 @@ draw();
 </script>
 </div>
 <blockquote>
-<p><strong>Question:</strong> Click &quot;Fitted settings&quot; for each kernel and set the number of basis functions to 10. Which kernel keeps more of the field's variance, and what about the shape of its covariance curve explains it? What happens to both kernels when you shorten <span class="math inline">\(\ell\)</span>?</p>
+<p><strong>Question:</strong> Click “Fitted settings” for each kernel
+and set the number of basis functions to 10. Which kernel keeps more of
+the field’s variance, and what about the shape of its covariance curve
+explains it? What happens to both kernels when you shorten <span
+class="math inline">\(\ell\)</span>?</p>
 </blockquote>
 </div>
 </div>
 <div id="differences" class="section level1">
 <h1>Where the two views part ways</h1>
-<p>The equivalence above holds when the response is normal and the weights on the basis functions have a normal prior. Three common situations break one of those conditions, or make two models that look equivalent differ in a way that is easy to miss.</p>
+<p>The equivalence above holds when the response is normal and the
+weights on the basis functions have a normal prior. Three common
+situations break one of those conditions, or make two models that look
+equivalent differ in a way that is easy to miss.</p>
 <div id="null-space" class="section level2">
 <h2>5. The unpenalized part of a smooth</h2>
-<p>The GAM in <a href="#smooth-random">section 3</a> and the exponential model in <a href="#cov-smooth">section 4</a> gave temperature slopes of -3.21 and -2.92. Both handle the wandering component, so why do they differ? The GAM's smooth carries an unpenalized linear trend in year, a fixed effect with no prior. The covariance twin of <code>s(yr)</code> is &quot;a linear trend in the mean plus a covariance,&quot; while the exponential model has no trend. Add one:</p>
+<p>The GAM in <a href="#smooth-random">section 3</a> and the exponential
+model in <a href="#cov-smooth">section 4</a> gave temperature slopes of
+-3.21 and -2.92. Both handle the wandering component, so why do they
+differ? The GAM’s smooth carries an unpenalized linear trend in year, a
+fixed effect with no prior. The covariance twin of <code>s(yr)</code> is
+“a linear trend in the mean plus a covariance,” while the exponential
+model has no trend. Add one:</p>
 <pre class="r"><code>X3 &lt;- cbind(1, phen$temp, phen$yr)
 nll_exp3 &lt;- function(p) {
   V &lt;- exp(2 * p[4]) * exp(-D / exp(p[5])) + exp(2 * p[6]) * diag(n)
@@ -996,6 +1155,12 @@ c(temp = fit_exp3$par[[2]], trend = fit_exp3$par[[3]], trend_SE = se_exp3[[3]],
 <pre><code>##          temp         trend      trend_SE        logLik 
 ##   -3.04041190    0.07477243    0.13947668 -103.16506959</code></pre>
 <table>
+<colgroup>
+<col width="41%" />
+<col width="21%" />
+<col width="30%" />
+<col width="5%" />
+</colgroup>
 <thead>
 <tr class="header">
 <th align="left">Model</th>
@@ -1037,37 +1202,74 @@ c(temp = fit_exp3$par[[2]], trend = fit_exp3$par[[3]], trend_SE = se_exp3[[3]],
 </tr>
 </tbody>
 </table>
-<p>With the trend added, the covariance model's slope moves to -3.04, toward the GAM's. The two exponential fits differ by only 0.13 in log-likelihood, and the trend is 0.07 days per year with an SE of 0.14. These data can't say whether the slow drift belongs in the mean or in the covariance, the same problem as the trend-versus-correlation fan on the <a href="Week12_MixedModels.html#harder">Week 12 page</a>. The choice matters for the covariate whenever the covariate shares the drift, as March temperature does here.</p>
+<p>With the trend added, the covariance model’s slope moves to -3.04,
+toward the GAM’s. The two exponential fits differ by only 0.13 in
+log-likelihood, and the trend is 0.07 days per year with an SE of 0.14.
+These data can’t say whether the slow drift belongs in the mean or in
+the covariance, the same problem as the trend-versus-correlation fan on
+the <a href="Week12_MixedModels.html#harder">Week 12 page</a>. The
+choice matters for the covariate whenever the covariate shares the
+drift, as March temperature does here.</p>
 <p>Two practical consequences:</p>
 <ul>
-<li><strong>Know what's in the null space.</strong> A thin plate smooth of year has a linear trend in it; a thin plate smooth of two coordinates has a tilted plane (intercept, easting, northing). In the cheatgrass GAM on the <a href="Week14_SpatialRegression.html#gam-space">Week 14 page</a>, those unpenalized planes soaked up most of the elevation signal (easting and northing explained 94% of elevation), and the elevation SE rose to 3.9.</li>
-<li><strong>An unpenalized smooth has no covariance twin.</strong> A regression spline with fixed degrees of freedom (<code>fx = TRUE</code>, or <code>bs()</code> columns entered into <code>lm()</code>) is all fixed effects. It removes everything its basis can represent, including any part of the covariate that varies smoothly in time, and estimates the covariate's effect from what is left.<a href="#fn12" class="footnoteRef" id="fnref12"><sup>12</sup></a></li>
+<li><strong>Know what’s in the null space.</strong> A thin plate smooth
+of year has a linear trend in it; a thin plate smooth of two coordinates
+has a tilted plane (intercept, easting, northing). In the cheatgrass GAM
+on the <a href="Week14_SpatialRegression.html#gam-space">Week 14
+page</a>, those unpenalized planes soaked up most of the elevation
+signal (easting and northing explained 94% of elevation), and the
+elevation SE rose to 3.9.</li>
+<li><strong>An unpenalized smooth has no covariance twin.</strong> A
+regression spline with fixed degrees of freedom (<code>fx = TRUE</code>,
+or <code>bs()</code> columns entered into <code>lm()</code>) is all
+fixed effects. It removes everything its basis can represent, including
+any part of the covariate that varies smoothly in time, and estimates
+the covariate’s effect from what is left.<a href="#fn12"
+class="footnote-ref" id="fnref12"><sup>12</sup></a></li>
 </ul>
 </div>
 <div id="non-normal" class="section level2">
 <h2>6. Non-normal responses</h2>
-<p>The marginal view relied on a sum of normals being normal. With counts and a log link, the latent field still sits in the mean on the link scale,</p>
-<p><span class="math display">\[
-y_i \sim \text{Poisson}(\mu_i), \qquad \log\mu_i = \mathbf{x}_i^T\boldsymbol\beta + s_i,
-\qquad \mathbf{s} \sim N(\mathbf{0}, K),
-\]</span></p>
-<p>but averaging over <span class="math inline">\(\mathbf{s}\)</span> no longer gives a known distribution with mean <span class="math inline">\(\exp(\mathbf{x}_i^T\boldsymbol\beta)\)</span> and a tidy covariance. Even the mean shifts. If <span class="math inline">\(s_i \sim N(0, \sigma_s^2)\)</span>,</p>
-<p><span class="math display">\[
-E[y_i] = E\bigl[e^{\mathbf{x}_i^T\boldsymbol\beta + s_i}\bigr]
-= e^{\mathbf{x}_i^T\boldsymbol\beta}\, e^{\sigma_s^2/2},
-\]</span></p>
-<p>which is larger than the curve at <span class="math inline">\(s_i = 0\)</span>:</p>
+<p>The marginal view relied on a sum of normals being normal. With
+counts and a log link, the latent field still sits in the mean on the
+link scale,</p>
+<p><span class="math display">\[y_i \sim \text{Poisson}(\mu_i), \qquad
+\log\mu_i = \mathbf{x}_i^T\boldsymbol\beta + s_i,
+\qquad \mathbf{s} \sim N(\mathbf{0}, K),\]</span></p>
+<p>but averaging over <span class="math inline">\(\mathbf{s}\)</span> no
+longer gives a known distribution with mean <span
+class="math inline">\(\exp(\mathbf{x}_i^T\boldsymbol\beta)\)</span> and
+a tidy covariance. Even the mean shifts. If <span
+class="math inline">\(s_i \sim N(0, \sigma_s^2)\)</span>,</p>
+<p><span class="math display">\[E[y_i] =
+E\bigl[e^{\mathbf{x}_i^T\boldsymbol\beta + s_i}\bigr]
+= e^{\mathbf{x}_i^T\boldsymbol\beta}\, e^{\sigma_s^2/2},\]</span></p>
+<p>which is larger than the curve at <span class="math inline">\(s_i =
+0\)</span>:</p>
 <pre class="r"><code>set.seed(746)
 s_draw &lt;- rnorm(1e6, 0, 0.8)
 c(at_s_zero = exp(log(5)), marginal_simulated = mean(exp(log(5) + s_draw)),
   marginal_formula = 5 * exp(0.8^2 / 2))</code></pre>
 <pre><code>##          at_s_zero marginal_simulated   marginal_formula 
 ##           5.000000           6.893194           6.885639</code></pre>
-<p>So for non-normal data the two views answer different questions. The conditional curve describes a typical place or year (the field at zero); the marginal mean describes the average over places or years, and it is 38% higher here. The likelihood also changes character: the marginal likelihood is an integral over the whole field, with no closed form.<a href="#fn13" class="footnoteRef" id="fnref13"><sup>13</sup></a> Software therefore fits these models in the first-order form, with the field (or its basis weights) written into the linear predictor, even when the field is specified by a covariance function. A second-order model that sets the marginal mean and a working correlation directly, without a latent field, is a different model; generalized estimating equations (GEEs) are the usual example.</p>
+<p>So for non-normal data the two views answer different questions. The
+conditional curve describes a typical place or year (the field at zero);
+the marginal mean describes the average over places or years, and it is
+38% higher here. The likelihood also changes character: the marginal
+likelihood is an integral over the whole field, with no closed form.<a
+href="#fn13" class="footnote-ref" id="fnref13"><sup>13</sup></a>
+Software therefore fits these models in the first-order form, with the
+field (or its basis weights) written into the linear predictor, even
+when the field is specified by a covariance function. A second-order
+model that sets the marginal mean and a working correlation directly,
+without a latent field, is a different model; generalized estimating
+equations (GEEs) are the usual example.</p>
 </div>
 <div id="choosing" class="section level2">
 <h2>7. Choosing a representation</h2>
-<p>For normal data with a penalty or prior on the smooth, choose by convenience, since the fits are the same. The table lists what differs in practice.</p>
+<p>For normal data with a penalty or prior on the smooth, choose by
+convenience, since the fits are the same. The table lists what differs
+in practice.</p>
 <table>
 <colgroup>
 <col width="22%" />
@@ -1085,12 +1287,17 @@ c(at_s_zero = exp(log(5)), marginal_simulated = mean(exp(log(5) + s_draw)),
 <tr class="odd">
 <td align="left">What you report</td>
 <td align="left">the fitted curve or surface</td>
-<td align="left">how fast correlation decays (<span class="math inline">\(\ell\)</span>, <span class="math inline">\(\phi\)</span>, range)</td>
+<td align="left">how fast correlation decays (<span
+class="math inline">\(\ell\)</span>, <span
+class="math inline">\(\phi\)</span>, range)</td>
 </tr>
 <tr class="even">
-<td align="left">Cost for <span class="math inline">\(n\)</span> observations</td>
+<td align="left">Cost for <span class="math inline">\(n\)</span>
+observations</td>
 <td align="left">grows with the number of basis functions</td>
-<td align="left">dense <span class="math inline">\(V\)</span>: grows as <span class="math inline">\(n^3\)</span>; sparse forms (AR(1), SPDE) far less</td>
+<td align="left">dense <span class="math inline">\(V\)</span>: grows as
+<span class="math inline">\(n^3\)</span>; sparse forms (AR(1), SPDE) far
+less</td>
 </tr>
 <tr class="odd">
 <td align="left">Trend in the mean</td>
@@ -1100,7 +1307,8 @@ c(at_s_zero = exp(log(5)), marginal_simulated = mean(exp(log(5) + s_draw)),
 <tr class="even">
 <td align="left">Non-normal responses</td>
 <td align="left">natural: the smooth lives on the link scale</td>
-<td align="left">needs a latent field, which is the first-order form</td>
+<td align="left">needs a latent field, which is the first-order
+form</td>
 </tr>
 <tr class="odd">
 <td align="left">Prediction at new places or times</td>
@@ -1109,46 +1317,153 @@ c(at_s_zero = exp(log(5)), marginal_simulated = mean(exp(log(5) + s_draw)),
 </tr>
 <tr class="even">
 <td align="left">Typical R tools</td>
-<td align="left"><code>mgcv::gam()</code>, <code>brms</code> <code>s()</code> and <code>gp()</code></td>
-<td align="left"><code>nlme::gls()</code>, <code>glmmTMB</code> <code>exp()</code> and <code>ar1()</code>, <code>spmodel</code></td>
+<td align="left"><code>mgcv::gam()</code>, <code>brms</code>
+<code>s()</code> and <code>gp()</code></td>
+<td align="left"><code>nlme::gls()</code>, <code>glmmTMB</code>
+<code>exp()</code> and <code>ar1()</code>, <code>spmodel</code></td>
 </tr>
 </tbody>
 </table>
-<p><code>sdmTMB</code> and INLA sit in both columns: they specify the field by a Matérn covariance and fit it as a smooth, through a mesh basis chosen to reproduce that covariance.</p>
+<p><code>sdmTMB</code> and INLA sit in both columns: they specify the
+field by a Matérn covariance and fit it as a smooth, through a mesh
+basis chosen to reproduce that covariance.</p>
 </div>
 <div id="discussion" class="section level2">
 <h2>Discussion</h2>
 <ol style="list-style-type: decimal">
-<li><p>Two analysts fit the same 30-year series of nest counts. One uses <code>gam(y ~ rain + s(year), method = &quot;REML&quot;)</code> and the other uses <code>gls(y ~ rain, correlation = corAR1(form = ~ year))</code>. The rain slopes are 0.42 and 0.61. Before deciding that one analysis is wrong, what differences between the two models would you check?</p></li>
-<li><p>In the flowering data, the exponential model with a linear trend puts 0.07 days per year (SE 0.14) in the mean and fits only 0.13 log-likelihood units better than the model without it. A manager asks whether flowering is getting earlier. Which model would you report, and does the answer depend on what the manager plans to do with it?</p></li>
+<li><p>Two analysts fit the same 30-year series of nest counts. One uses
+<code>gam(y ~ rain + s(year), method = "REML")</code> and the other uses
+<code>gls(y ~ rain, correlation = corAR1(form = ~ year))</code>. The
+rain slopes are 0.42 and 0.61. Before deciding that one analysis is
+wrong, what differences between the two models would you check?</p></li>
+<li><p>In the flowering data, the exponential model with a linear trend
+puts 0.07 days per year (SE 0.14) in the mean and fits only 0.13
+log-likelihood units better than the model without it. A manager asks
+whether flowering is getting earlier. Which model would you report, and
+does the answer depend on what the manager plans to do with it?</p></li>
 </ol>
 </div>
 <div id="reading" class="section level2">
 <h2>Further reading</h2>
 <ul>
-<li>Hefley, T. J., et al. 2017. The basis function approach for modeling autocorrelation in ecological data. <em>Ecology</em> 98: 632-646. <a href="https://doi.org/10.1002/ecy.1674">doi:10.1002/ecy.1674</a></li>
-<li>Kammann, E. E., and M. P. Wand. 2003. Geoadditive models. <em>Journal of the Royal Statistical Society C</em> 52: 1-18. <a href="https://doi.org/10.1111/1467-9876.00385">doi:10.1111/1467-9876.00385</a></li>
-<li>Wood, S. N. 2017. <em>Generalized Additive Models: An Introduction with R</em>, 2nd ed. CRC Press (the chapters on smooths as random effects and on GAMMs). <a href="https://doi.org/10.1201/9781315370279">doi:10.1201/9781315370279</a></li>
-<li>Hodges, J. S., and B. J. Reich. 2010. Adding spatially-correlated errors can mess up the fixed effect you love. <em>The American Statistician</em> 64: 325-334. <a href="https://doi.org/10.1198/tast.2010.10052">doi:10.1198/tast.2010.10052</a></li>
+<li>Hefley, T. J., et al. 2017. The basis function approach for modeling
+autocorrelation in ecological data. <em>Ecology</em> 98: 632-646. <a
+href="https://doi.org/10.1002/ecy.1674">doi:10.1002/ecy.1674</a></li>
+<li>Kammann, E. E., and M. P. Wand. 2003. Geoadditive models.
+<em>Journal of the Royal Statistical Society C</em> 52: 1-18. <a
+href="https://doi.org/10.1111/1467-9876.00385">doi:10.1111/1467-9876.00385</a></li>
+<li>Wood, S. N. 2017. <em>Generalized Additive Models: An Introduction
+with R</em>, 2nd ed. CRC Press (the chapters on smooths as random
+effects and on GAMMs). <a
+href="https://doi.org/10.1201/9781315370279">doi:10.1201/9781315370279</a></li>
+<li>Hodges, J. S., and B. J. Reich. 2010. Adding spatially-correlated
+errors can mess up the fixed effect you love. <em>The American
+Statistician</em> 64: 325-334. <a
+href="https://doi.org/10.1198/tast.2010.10052">doi:10.1198/tast.2010.10052</a></li>
 </ul>
 </div>
 </div>
-<div class="footnotes">
+<div class="footnotes footnotes-end-of-document">
 <hr />
 <ol>
-<li id="fn1"><p>The terms come from spatial statistics, where &quot;first-order&quot; properties of a process concern its mean and &quot;second-order&quot; properties its covariance (Cressie 1993, <a href="https://doi.org/10.1002/9781119115151"><em>Statistics for Spatial Data</em></a>). Hefley et al. (2017, <a href="https://doi.org/10.1002/ecy.1674"><em>Ecology</em> 98: 632-646</a>) use them for the two ways of building autocorrelation into ecological models, which is the framing here.<a href="#fnref1">↩</a></p></li>
-<li id="fn2"><p>Cressie (1993), discussing the decomposition of spatial data into large-scale (mean) and small-scale (covariance) variation. The same data can be split between the two in more than one way, and the split is a modeling choice, not something the data dictate.<a href="#fnref2">↩</a></p></li>
-<li id="fn3"><p>Or a penalty, which is the same thing for a normal model; see the <a href="Week13_HierarchicalModelsAndGAMs.html#penalty-prior">Week 13 bonus on penalties as priors</a>.<a href="#fnref3">↩</a></p></li>
-<li id="fn4"><p>Multiply the conditional log-density of <span class="math inline">\(\mathbf{y}\)</span> given <span class="math inline">\(\mathbf{a}\)</span> by <span class="math inline">\(-2\sigma_e^2\)</span> and add the same multiple of the log-prior on <span class="math inline">\(\mathbf{a}\)</span>. Minimizing that sum over <span class="math inline">\(\mu\)</span> and <span class="math inline">\(\mathbf{a}\)</span> (with the variances held at their estimates) gives Henderson's mixed model equations. Their solution for <span class="math inline">\(\mathbf{a}\)</span> is the BLUP, and for <span class="math inline">\(\mu\)</span> it is the GLS estimate.<a href="#fnref4">↩</a></p></li>
-<li id="fn5"><p>The <a href="Week11_LinearModelsAndVariance.html#integrating">Week 11 bonus on integrating out the random effect</a> does the integral that turns the conditional model into the marginal one.<a href="#fnref5">↩</a></p></li>
-<li id="fn6"><p><code>mgcv</code>'s default and recommended method is REML; it gives a temperature slope of -3.22 here, almost the same. ML is used on this page only so that the GAM and the hand-coded marginal model maximize the same function.<a href="#fnref6">↩</a></p></li>
-<li id="fn7"><p><code>smooth2random()</code> is the function <code>gamm()</code> uses to hand a smooth to <code>lme()</code>. It eigendecomposes the penalty matrix <span class="math inline">\(S\)</span>: eigenvectors with zero eigenvalue span the unpenalized part, and the rest are rescaled so the penalty becomes <span class="math inline">\(\lambda\sum_k u_k^2\)</span> on the new coefficients.<a href="#fnref7">↩</a></p></li>
-<li id="fn8"><p>The <code>logLik()</code> that <code>mgcv</code> reports for a fitted GAM is not this marginal log-likelihood; it is the conditional log-likelihood at the fitted smooth, so it is larger. Compare marginal likelihoods (or the <code>ML</code> and <code>REML</code> scores in <code>g$gcv.ubre</code>) when matching a GAM to a mixed model.<a href="#fnref8">↩</a></p></li>
-<li id="fn9"><p>At integer years, <span class="math inline">\(\exp(-|s - t|/\ell) = \phi^{|s-t|}\)</span> with <span class="math inline">\(\phi = e^{-1/\ell}\)</span>, so an exponential covariance at annual spacing is an AR(1) correlation, here with <span class="math inline">\(\phi\)</span> = 0.85. <code>corAR1()</code> in <code>nlme</code> has no nugget, so <code>corExp(nugget = TRUE)</code> is the version that includes <span class="math inline">\(\sigma_e\)</span>. <code>gls(day ~ temp, correlation = corExp(form = ~ yr, nugget = TRUE), method = &quot;ML&quot;)</code> gives the same log-likelihood, -103.30.<a href="#fnref9">↩</a></p></li>
-<li id="fn10"><p>This is the Karhunen-Loève expansion, the random-process version of principal components. Mercer's theorem gives the same expansion for the covariance function itself, with eigenfunctions in place of eigenvectors.<a href="#fnref10">↩</a></p></li>
-<li id="fn11"><p><code>mgcv</code>'s thin plate regression spline keeps the leading eigenvectors of the full thin plate basis (Wood 2003, <a href="https://doi.org/10.1111/1467-9868.00374"><em>JRSS B</em> 65: 95-114</a>), which is this truncation applied to a different starting matrix. The HSGP (Riutort-Mayol et al. 2023, <a href="https://doi.org/10.1007/s11222-022-10167-2"><em>Statistics and Computing</em> 33: 17</a>) uses sine functions whose weights have variances set by the kernel, and the SPDE approach (Lindgren et al. 2011, <a href="https://doi.org/10.1111/j.1467-9868.2011.00777.x"><em>JRSS B</em> 73: 423-498</a>) uses tent functions on a mesh with a sparse precision matrix for the weights.<a href="#fnref11">↩</a></p></li>
-<li id="fn12"><p>This is the root of &quot;spatial confounding&quot;: when a covariate is smooth in space, a spatial random effect and the covariate compete for the same variation, and adding the random effect can move the covariate's estimate in either direction (Hodges &amp; Reich 2010, <a href="https://doi.org/10.1198/tast.2010.10052"><em>The American Statistician</em> 64: 325-334</a>). Penalized and unpenalized versions differ in how much they take; neither removes the overlap.<a href="#fnref12">↩</a></p></li>
-<li id="fn13"><p>The <a href="Week12_MixedModels.html#glmm-by-hand">Week 12 Poisson GLMM by hand</a> computes that integral with <code>integrate()</code> for one random intercept. For a field of many correlated values, software approximates it: the Laplace approximation (<code>glmmTMB</code>, <code>sdmTMB</code>, <code>mgcv</code>'s <code>gam()</code> for non-normal families), INLA, or MCMC (<code>brms</code>).<a href="#fnref13">↩</a></p></li>
+<li id="fn1"><p>The terms come from spatial statistics, where
+“first-order” properties of a process concern its mean and
+“second-order” properties its covariance (Cressie 1993, <a
+href="https://doi.org/10.1002/9781119115151"><em>Statistics for Spatial
+Data</em></a>). Hefley et al. (2017, <a
+href="https://doi.org/10.1002/ecy.1674"><em>Ecology</em> 98:
+632-646</a>) use them for the two ways of building autocorrelation into
+ecological models, which is the framing here.<a href="#fnref1"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn2"><p>Cressie (1993), discussing the decomposition of spatial
+data into large-scale (mean) and small-scale (covariance) variation. The
+same data can be split between the two in more than one way, and the
+split is a modeling choice, not something the data dictate.<a
+href="#fnref2" class="footnote-back">↩︎</a></p></li>
+<li id="fn3"><p>Or a penalty, which is the same thing for a normal
+model; see the <a
+href="Week13_HierarchicalModelsAndGAMs.html#penalty-prior">Week 13 bonus
+on penalties as priors</a>.<a href="#fnref3"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn4"><p>Multiply the conditional log-density of <span
+class="math inline">\(\mathbf{y}\)</span> given <span
+class="math inline">\(\mathbf{a}\)</span> by <span
+class="math inline">\(-2\sigma_e^2\)</span> and add the same multiple of
+the log-prior on <span class="math inline">\(\mathbf{a}\)</span>.
+Minimizing that sum over <span class="math inline">\(\mu\)</span> and
+<span class="math inline">\(\mathbf{a}\)</span> (with the variances held
+at their estimates) gives Henderson’s mixed model equations. Their
+solution for <span class="math inline">\(\mathbf{a}\)</span> is the
+BLUP, and for <span class="math inline">\(\mu\)</span> it is the GLS
+estimate.<a href="#fnref4" class="footnote-back">↩︎</a></p></li>
+<li id="fn5"><p>The <a
+href="Week11_LinearModelsAndVariance.html#integrating">Week 11 bonus on
+integrating out the random effect</a> does the integral that turns the
+conditional model into the marginal one.<a href="#fnref5"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn6"><p><code>mgcv</code>’s default and recommended method is
+REML; it gives a temperature slope of -3.22 here, almost the same. ML is
+used on this page only so that the GAM and the hand-coded marginal model
+maximize the same function.<a href="#fnref6"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn7"><p><code>smooth2random()</code> is the function
+<code>gamm()</code> uses to hand a smooth to <code>lme()</code>. It
+eigendecomposes the penalty matrix <span
+class="math inline">\(S\)</span>: eigenvectors with zero eigenvalue span
+the unpenalized part, and the rest are rescaled so the penalty becomes
+<span class="math inline">\(\lambda\sum_k u_k^2\)</span> on the new
+coefficients.<a href="#fnref7" class="footnote-back">↩︎</a></p></li>
+<li id="fn8"><p>The <code>logLik()</code> that <code>mgcv</code> reports
+for a fitted GAM is not this marginal log-likelihood; it is the
+conditional log-likelihood at the fitted smooth, so it is larger.
+Compare marginal likelihoods (or the <code>ML</code> and
+<code>REML</code> scores in <code>g$gcv.ubre</code>) when matching a GAM
+to a mixed model.<a href="#fnref8" class="footnote-back">↩︎</a></p></li>
+<li id="fn9"><p>At integer years, <span class="math inline">\(\exp(-|s -
+t|/\ell) = \phi^{|s-t|}\)</span> with <span class="math inline">\(\phi =
+e^{-1/\ell}\)</span>, so an exponential covariance at annual spacing is
+an AR(1) correlation, here with <span
+class="math inline">\(\phi\)</span> = 0.85. <code>corAR1()</code> in
+<code>nlme</code> has no nugget, so <code>corExp(nugget = TRUE)</code>
+is the version that includes <span
+class="math inline">\(\sigma_e\)</span>.
+<code>gls(day ~ temp, correlation = corExp(form = ~ yr, nugget = TRUE), method = "ML")</code>
+gives the same log-likelihood, -103.30.<a href="#fnref9"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn10"><p>This is the Karhunen-Loève expansion, the
+random-process version of principal components. Mercer’s theorem gives
+the same expansion for the covariance function itself, with
+eigenfunctions in place of eigenvectors.<a href="#fnref10"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn11"><p><code>mgcv</code>’s thin plate regression spline keeps
+the leading eigenvectors of the full thin plate basis (Wood 2003, <a
+href="https://doi.org/10.1111/1467-9868.00374"><em>JRSS B</em> 65:
+95-114</a>), which is this truncation applied to a different starting
+matrix. The HSGP (Riutort-Mayol et al. 2023, <a
+href="https://doi.org/10.1007/s11222-022-10167-2"><em>Statistics and
+Computing</em> 33: 17</a>) uses sine functions whose weights have
+variances set by the kernel, and the SPDE approach (Lindgren et
+al. 2011, <a
+href="https://doi.org/10.1111/j.1467-9868.2011.00777.x"><em>JRSS B</em>
+73: 423-498</a>) uses tent functions on a mesh with a sparse precision
+matrix for the weights.<a href="#fnref11"
+class="footnote-back">↩︎</a></p></li>
+<li id="fn12"><p>This is the root of “spatial confounding”: when a
+covariate is smooth in space, a spatial random effect and the covariate
+compete for the same variation, and adding the random effect can move
+the covariate’s estimate in either direction (Hodges &amp; Reich 2010,
+<a href="https://doi.org/10.1198/tast.2010.10052"><em>The American
+Statistician</em> 64: 325-334</a>). Penalized and unpenalized versions
+differ in how much they take; neither removes the overlap.<a
+href="#fnref12" class="footnote-back">↩︎</a></p></li>
+<li id="fn13"><p>The <a href="Week12_MixedModels.html#glmm-by-hand">Week
+12 Poisson GLMM by hand</a> computes that integral with
+<code>integrate()</code> for one random intercept. For a field of many
+correlated values, software approximates it: the Laplace approximation
+(<code>glmmTMB</code>, <code>sdmTMB</code>, <code>mgcv</code>’s
+<code>gam()</code> for non-normal families), INLA, or MCMC
+(<code>brms</code>).<a href="#fnref13"
+class="footnote-back">↩︎</a></p></li>
 </ol>
 </div>
 
