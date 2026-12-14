@@ -12,7 +12,10 @@ spatial).
   course. Materials must be graduate-level and push them, but can't
   presuppose more math than that.
 - **Textbook:** Bolker, *Ecological Models and Data in R* (free draft,
-  `bolker_book/emdbook.pdf`). Other readings are in `pdf/`.
+  `C:\Users\kshoemaker\Box\NRES 746\bolker_book\emdbook.pdf`; moved
+  out of the repo Dec. 13, 2026, so it is no longer served from the
+  site, though it remains in the git history). Other readings are in
+  `pdf/` (untracked).
 - **Schedule:** 15 weeks. Monday and Wednesday 50-min lectures, Tuesday
   2h45m lab. A topic often spans Monday and Wednesday, with the lab in
   between. The schedule of record is `CourseSchedule.csv`.
@@ -655,7 +658,7 @@ Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table co
   code. `LICENSE.md` at the repo root; `footer_license.html` is the
   notice on every page; `index.Rmd` has a "Reuse of course materials"
   section just before "University Policies". Not covered: third-party
-  photos and diagrams, the Bolker draft in `bolker_book/`, data from
+  photos and diagrams, data from
   published studies or R packages, student and guest pages, and answer
   keys, instructor guides, and WebCampus-only materials ("may not be
   shared"). The WOD and lab handouts linked from the site are covered

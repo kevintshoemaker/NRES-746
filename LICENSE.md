@@ -53,8 +53,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Some photographs and diagrams on the site come from other sources and
 keep their own copyright or license. They are not covered by the
-licenses above. The same holds for the draft of Bolker's *Ecological
-Models and Data in R* in `bolker_book/`, for data sets that come from
+licenses above. The same holds for data sets that come from
 published studies or R packages, for pages and files written by
 students or guest contributors, and for anything else marked with a
 different license or credit.
