@@ -70,6 +70,32 @@ but writing that signals it makes them take exercises less seriously.
   schedules shift; say "later in the semester" unless you're editing
   that material now.
 
+More AI tics to avoid (instructor, Dec. 13, 2026; same list in the
+NRES 470 and NRES 701A CLAUDE.md files):
+
+- **Stop when the content stops.** No closing line that restates the
+  paragraph or sounds like a motto.
+- **People are the subject, not concepts.** "We fit the model", not
+  "the likelihood tells us" or "the prior connects".
+- **Don't announce what's coming:** no "This tells you two things:",
+  "The answer is to...", "Here's the key:". Give the content.
+- **No pointer sentences.** These are short sentences that only promise
+  an explanation is coming: "The dot colors show why." "Here's the
+  catch." "The figure tells the story." "That's where the prior comes in."
+  Delete the sentence and start with the explanation itself. If a
+  figure or widget carries the point, tell the reader what to look at
+  and what they will see: "The red dots sit low at both ends: those counts are unlikely under that mean." Two checks: the sentence can be deleted
+  with nothing lost, or it ends on a bare "why", "how" or "what
+  happens".
+- **Links to other topics are where the AI sound piles up.** Say
+  concretely what the link is, once, or leave it out. Avoid connective
+  metaphors: bridge, lens, toolkit, map, language, "builds on".
+- **Bold sparingly:** a term where it's defined, not a lead-in phrase
+  on every bullet.
+- **Read it aloud.** If the instructor wouldn't say it that way in
+  class, rewrite it. Plain compound sentences are fine; strings of
+  short punchy sentences aren't.
+
 # R style
 
 - Base R by default; tidyverse only when it's clearly simpler for the
@@ -260,8 +286,11 @@ Root-level `Week<N>_<Topic>.Rmd` (model:
 
 - **YAML:** `html_document`, `theme: flatly` (the homepage's theme, not
   the legacy `cerulean`), `toc: yes`, `toc_float: yes`, `toc_depth: 3`,
-  and `includes: after_body: footer.html` (the AI-use footer, weekly
-  pages only, added Nov. 9), with a `[How this page was made](#ai-use)`
+  and `includes: after_body: [footer.html, footer_license.html]` (the
+  AI-use footer, weekly pages only, added Nov. 9, then the license
+  notice, Dec. 13; a page's own `includes` replaces the site-wide one
+  in `_site.yml`, which gives every other page `footer_license.html`,
+  so weekly pages must list both), with a `[How this page was made](#ai-use)`
   line just above the companion-script link.
   Render with `rmarkdown::render_site("Week<N>_<Topic>.Rmd")` so it gets
   the site navbar.
@@ -619,8 +648,26 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 # Development status (update at the end of each thread)
 
-Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2 and Dec. 7, pushed, no as-taught report yet; Week 1-9 pages built after the fact).
+Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table conversion Dec. 10, license added Dec. 13, both pushed Dec. 13; no as-taught reports for Week 15 Tuesday/Wednesday or Week 16. Earlier snapshot, Dec. 7: Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2 and Dec. 7, pushed, no as-taught report yet; Week 1-9 pages built after the fact).
 
+- **License added (Dec. 13, 2026), following NRES 470:** CC BY-NC-SA
+  4.0 for text, course figures, and widgets; MIT for the R and Stan
+  code. `LICENSE.md` at the repo root; `footer_license.html` is the
+  notice on every page; `index.Rmd` has a "Reuse of course materials"
+  section just before "University Policies". Not covered: third-party
+  photos and diagrams, the Bolker draft in `bolker_book/`, data from
+  published studies or R packages, student and guest pages, and the
+  WOD and lab handouts and keys ("may not be shared", the NRES 470
+  wording, even though the handout PDFs are linked from the navbar;
+  flagged to the instructor). `index`, `schedule`, and Week 16 were
+  re-rendered; the notice was inserted by script into the other
+  rendered pages (Weeks 1-15, the three bonus pages, Links, FINALPROJ,
+  LAB3, LAB4), inside the `toc-content` column where a page has a
+  floating TOC (placed after that column it sits under the sidebar).
+  Pages with older navbars (LAB1, 2, 5, GIT tutorials, MAIN) and
+  `Syllabus.docx`/`.pdf` have no notice. Third-party images on the
+  pages (e.g. the Week 1 lizard and salmon photos) have no credits
+  yet.
 - **End-of-semester check (Dec. 10):** every local link and anchor
   in the rendered site pages and in the active `.Rmd`, script, and
   `_site.yml` sources resolves (the only faults were three links on
@@ -641,8 +688,8 @@ Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
   instructor asked about leaving R Markdown; the advice given was
   Quarto, next summer, not before (nothing decided).
 
-- **Week 16 (Mon., Dec. 7 only), built Nov. 25, revised Dec. 2, not
-  yet taught:** course wrap-up. Tuesday is project presentations, no
+- **Week 16 (Mon., Dec. 7 only), built Nov. 25, revised Dec. 2 and
+  Dec. 7, taught Dec. 7 (no as-taught report):** course wrap-up. Tuesday is project presentations, no
   class Wednesday. Page `Week16_WhereToGoNext.Rmd`, no H1 (see the
   Dec. 2 entry below), numbered H2 sections:
   what the course covered `#review` (week-by-box
@@ -708,7 +755,10 @@ Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
     the first rendered with it and came out correctly (tables full
     width, 11 footnotes), with a large HTML diff. Notes in this file
     written for pandoc 1.17 (table widths from separator dashes,
-    `{#id}` after code spans) have not been rechecked under 3.14.
+    `{#id}` after code spans) had not been rechecked under 3.14 then.
+    Dec. 10: table widths still follow the separator dashes, and
+    header anchors came out the same on seven re-rendered pages; the
+    `{#id}`-after-code-span note is still unchecked.
   - **Instrumental-variables row** (`#causal` table, "distance to a
     hatchery as a source of variation in stocking"): explained to the
     instructor in chat Dec. 1 as hypothetical (trout stocking and
@@ -716,7 +766,8 @@ Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
     to elevation and road access). A swap (hunting-permit lotteries)
     or a caveat footnote was offered, not requested.
 
-- **Week 15 (Nov. 30-Dec. 2), built Nov. 23, not yet taught:** dynamic
+- **Week 15 (Nov. 30-Dec. 2), built Nov. 23, taught (Monday reported;
+  no report for Tuesday or Wednesday):** dynamic
   models, the last content week. Monday lecture, Tuesday demo (no Lab
   10; *Neighbors* due and reviewed; take-home WOD handed out),
   Wednesday partial lecture (~25 min after one group's presentation).
@@ -926,7 +977,8 @@ Snapshot: Mon., Dec. 7, 2026 (Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (
       it.
     - Tables: the `#vs-ar1`, `#ss-summary`, and `#demo-models` tables
       were rendering at about 20% of the page width; fixed with longer
-      separator lines (see "Markdown tables" under "Weekly web page"),
+      separator lines (now `widths =` in `md_table()`; see "Tables"
+      under "Weekly web page"),
       and the page has a `<style>` block giving its tables row rules.
       The same fix went to the `mgcv` formula table in Week 13's
       `#gam-terms` and the `#choosing` table on
