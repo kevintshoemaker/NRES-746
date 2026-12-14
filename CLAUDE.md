@@ -656,10 +656,10 @@ Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table co
   notice on every page; `index.Rmd` has a "Reuse of course materials"
   section just before "University Policies". Not covered: third-party
   photos and diagrams, the Bolker draft in `bolker_book/`, data from
-  published studies or R packages, student and guest pages, and the
-  WOD and lab handouts and keys ("may not be shared", the NRES 470
-  wording, even though the handout PDFs are linked from the navbar;
-  flagged to the instructor). `index`, `schedule`, and Week 16 were
+  published studies or R packages, student and guest pages, and answer
+  keys, instructor guides, and WebCampus-only materials ("may not be
+  shared"). The WOD and lab handouts linked from the site are covered
+  by CC BY-NC-SA (instructor, Dec. 13; NRES 470 excludes its handouts). `index`, `schedule`, and Week 16 were
   re-rendered; the notice was inserted by script into the other
   rendered pages (Weeks 1-15, the three bonus pages, Links, FINALPROJ,
   LAB3, LAB4), inside the `toc-content` column where a page has a

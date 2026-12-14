@@ -6,10 +6,11 @@ These are the course materials for NRES 746, Advanced Analysis Methods
 in Natural Resources and Environmental Science. Two licenses apply,
 depending on the kind of material.
 
-## Text, figures and widgets: CC BY-NC-SA 4.0
+## Text, figures, widgets and handouts: CC BY-NC-SA 4.0
 
 Except where noted, the written materials, the figures made for this
-course and the interactive widgets are licensed under the Creative
+course, the interactive widgets, and the WOD (warm-up) and lab
+handouts linked from the site are licensed under the Creative
 Commons Attribution-NonCommercial-ShareAlike 4.0 International license.
 
 You may copy and adapt them for non-commercial purposes if you give
@@ -58,6 +59,5 @@ published studies or R packages, for pages and files written by
 students or guest contributors, and for anything else marked with a
 different license or credit.
 
-The WOD and lab handouts, their answer keys, and other materials
-handed out in class or posted on WebCampus are not covered by these
-licenses and may not be shared.
+Answer keys, instructor guides, and materials posted only on WebCampus
+are not covered by these licenses and may not be shared.
