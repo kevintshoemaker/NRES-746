@@ -675,8 +675,8 @@ Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table co
   USFWS, public domain) now have a `<small>` credit line under the
   image; both sources were confirmed by comparing the Commons
   originals with the repo files. `img/statistics1.png` (the
-  population/sample/statistic box diagram) is uncredited, assumed to
-  be the instructor's own slide (not confirmed). Credit any new
+  population/sample/statistic box diagram) needs no credit: the
+  instructor made it (confirmed Dec. 13). Credit any new
   third-party image the same way. Week 1 was re-rendered under
   pandoc 3.14 for this, which exposed inline p-values printing in
   scientific notation (`2.1^{-4}`; pandoc 1.17 had shown
