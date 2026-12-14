@@ -653,6 +653,45 @@ $$\text{PROBLEM} \to \text{THEORIES} \to \text{MODELS} \to \text{FIT}
 
 Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table conversion Dec. 10, license added Dec. 13, both pushed Dec. 13; no as-taught reports for Week 15 Tuesday/Wednesday or Week 16. Earlier snapshot, Dec. 7: Weeks 1-14 taught; Week 15 Monday taught Nov. 30 (`#vs-ar1` and sections 1-3; as-taught note in the guide), demo section revised Dec. 1, Tuesday and Wednesday not yet reported; Week 16 built, revised by the instructor Dec. 2 and Dec. 7, pushed, no as-taught report yet; Week 1-9 pages built after the fact).
 
+- **Closed for the semester Dec. 13, 2026. Summer 2027 list (start
+  here before Fall 2027):** the repo state as taught is the git tag
+  `fall-2026`. Software versions behind the rendered pages are in
+  `VERSIONS.md` (regenerate with `rcode/record_versions.R`); the knitr
+  caches are untracked and local, so after a package or machine change
+  the Stan and `sdmTMB` chunks refit and inline numbers can move:
+  compare against the tagged HTML. The Bolker draft and the readings
+  (`pdf/`) are backed up in `C:\Users\kshoemaker\Box\NRES 746\`.
+  Open items, all waiting on the instructor:
+  - **Ask first for what was never reported:** how the Week 15 demo,
+    Week 15 Wednesday, and Week 16 went (no as-taught notes), and what
+    the instructor wants changed after evaluations. Then update the
+    calibration paragraph under "Lecture periods".
+  - **Quarto:** the advice given Dec. 10 was to migrate over the
+    summer, starting on a branch with the site config and two pages
+    (one with Stan, one with widgets). Not decided. It would remove
+    the hand-copied navbar and the untracked caches (`freeze`).
+  - **Week 15 demo:** move the `sdmTMB` demo to the spatial week and
+    build a new state-space demo, or keep it and re-simulate the leks
+    from a true spatial Gompertz (see "Where the demo belongs").
+  - **Code in lab answers:** the interim protocol under "Laptops and
+    AI" still needs a permanent rule.
+  - **Smaller:** the NRES 779 course title is unconfirmed; the
+    instrumental-variables example on the Week 16 page is weak (swap
+    or caveat offered); the Week 15 `occupancy-fit` render failure has
+    no known cause; an AI live-coding demo the instructor wanted was
+    never built.
+  - **Rollover to Fall 2027:** dates in every weekly page's YAML,
+    `CourseSchedule.csv`, `schedule.Rmd`, `index.Rmd`, and
+    `Syllabus.docx`/`.pdf`; due dates inside take-home WODs; the
+    NRES 701A "Spring 2027" plug on the Week 16 page; the Week 16 page
+    itself (written for a one-meeting last week).
+  - **Housekeeping:** Weeks 2-8, 10, 11, `Bonus_ModelPerformance`, and
+    `Bonus_RandomForest` still carry pandoc 1.17 HTML (a re-render
+    gives a large diff; check inline numbers for scientific notation,
+    as on Week 1). This file is mostly a build log by now and could
+    be cut down to the rules plus a short status once the instructor
+    says what next year keeps.
+
 - **License added (Dec. 13, 2026), following NRES 470:** CC BY-NC-SA
   4.0 for text, course figures, and widgets; MIT for the R and Stan
   code. `LICENSE.md` at the repo root; `footer_license.html` is the
