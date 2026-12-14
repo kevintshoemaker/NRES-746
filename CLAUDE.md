@@ -667,8 +667,11 @@ Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table co
   rendered pages (Weeks 1-15, the three bonus pages, Links, FINALPROJ,
   LAB3, LAB4), inside the `toc-content` column where a page has a
   floating TOC (placed after that column it sits under the sidebar).
-  Pages with older navbars (LAB1, 2, 5, GIT tutorials, MAIN) and
-  `Syllabus.docx`/`.pdf` have no notice. **Image credits (Dec. 13):**
+  Pages with older navbars (LAB1, 2, 5, GIT tutorials, MAIN) have
+  no notice. `Syllabus.docx` has the same "Reuse of course materials"
+  section as the homepage, before "University Policies" (added with
+  `python-docx` by copying the neighboring heading and paragraph;
+  `Syllabus.pdf` re-exported through Word, still 10 pages). **Image credits (Dec. 13):**
   the current pages use only three image files not drawn by page
   code, all on Week 1. The lizard photo (Starlingjon, Wikimedia
   Commons, CC BY-SA 3.0) and the salmon illustration (Timothy Knepp,
