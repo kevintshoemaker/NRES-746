@@ -668,9 +668,20 @@ Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table co
   LAB3, LAB4), inside the `toc-content` column where a page has a
   floating TOC (placed after that column it sits under the sidebar).
   Pages with older navbars (LAB1, 2, 5, GIT tutorials, MAIN) and
-  `Syllabus.docx`/`.pdf` have no notice. Third-party images on the
-  pages (e.g. the Week 1 lizard and salmon photos) have no credits
-  yet.
+  `Syllabus.docx`/`.pdf` have no notice. **Image credits (Dec. 13):**
+  the current pages use only three image files not drawn by page
+  code, all on Week 1. The lizard photo (Starlingjon, Wikimedia
+  Commons, CC BY-SA 3.0) and the salmon illustration (Timothy Knepp,
+  USFWS, public domain) now have a `<small>` credit line under the
+  image; both sources were confirmed by comparing the Commons
+  originals with the repo files. `img/statistics1.png` (the
+  population/sample/statistic box diagram) is uncredited, assumed to
+  be the instructor's own slide (not confirmed). Credit any new
+  third-party image the same way. Week 1 was re-rendered under
+  pandoc 3.14 for this, which exposed inline p-values printing in
+  scientific notation (`2.1^{-4}`; pandoc 1.17 had shown
+  `2.110^{-4}`): inline numbers that can be very small or large need
+  `format(x, scientific = FALSE)`. No other page had the problem.
 - **End-of-semester check (Dec. 10):** every local link and anchor
   in the rendered site pages and in the active `.Rmd`, script, and
   `_site.yml` sources resolves (the only faults were three links on
@@ -685,8 +696,9 @@ Snapshot: Sun., Dec. 13, 2026 (semester over; end-of-semester check and table co
   anchors, table and footnote counts, and all numbers are unchanged
   (two elapsed-time values differ); pandoc 3.14 gives curly quotes,
   turns `--` into an en dash, and now renders bold that 1.17 left as
-  literal asterisks in one Week 13 passage. Weeks 1-8, 10, 11, and the
-  other two bonus pages still carry pandoc 1.17 HTML. Early WODs
+  literal asterisks in one Week 13 passage. Weeks 2-8, 10, 11, and the
+  other two bonus pages still carry pandoc 1.17 HTML (Week 1 was
+  re-rendered Dec. 13). Early WODs
   (Weeks 1-5) keep the older `NRES 746 -- Week N` header form. The
   instructor asked about leaving R Markdown; the advice given was
   Quarto, next summer, not before (nothing decided).
